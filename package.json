@@ -1,5 +1,5 @@
 {
-  "name": "ultra-little-heroes",
+  "name": "rift-resonance",
   "version": "2.0.0",
   "private": true,
   "type": "module",
@@ -8,19 +8,6 @@
     "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node scripts/browser-check.mjs",
-    "test:camera": "node scripts/camera-check.mjs",
-    "test:effects": "node scripts/effects-check.mjs",
-    "test:preload": "node scripts/preload-check.mjs",
-    "test:models": "node scripts/models-check.mjs",
-    "test:tiga": "node scripts/tiga-check.mjs",
-    "test:animation": "node scripts/animation-check.mjs",
-    "test:enemies": "node scripts/enemy-attacks-check.mjs",
-    "test:feedback": "node scripts/combat-feedback-check.mjs",
-    "test:poses": "node scripts/monster-pose-check.mjs",
-    "test:zepellion": "node scripts/zepellion-check.mjs",
-    "test:reliability": "node scripts/reliability-check.mjs",
-    "test:pressure": "node scripts/pressure-check.mjs",
-    "test:locomotion": "node scripts/locomotion-check.mjs",
     "test:cdn": "node scripts/cdn-check.mjs"
   },
   "dependencies": {

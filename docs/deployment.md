@@ -10,15 +10,15 @@ EdgeOne Pages/Makers 选择“全球（不含中国大陆）”。优先使用 G
 
 自定义域名建议 `ultraman.emssion.com`，具体 DNS CNAME 值必须以项目控制台生成值为准；不得复用其他项目的 CNAME 或覆盖根域名既有站点。默认平台域名在大陆访问存在预览链接有效期限制，不能用其替代正式自定义域名。
 
-国内测速使用阿里99杭州服务器的 SSH 会话执行，不能使用用户本机（存在境外代理/分流）推断国内速度。至少分别测首页、雷德王 GLB 和识别 WASM，记录 HTTP 状态、首字节时间、总时间及下载字节数，冷/热请求均需检查。单个杭州机房结果不代表所有省份和运营商。
+国内测速使用阿里99杭州服务器的 SSH 会话执行，不能使用用户本机（存在境外代理/分流）推断国内速度。至少分别测首页、首个怪兽 GLB 和识别 WASM，记录 HTTP 状态、首字节时间、总时间及下载字节数，冷/热请求均需检查。单个杭州机房结果不代表所有省份和运营商。
 
-2026-11-09 GitHub Pages 基线：杭州服务器请求首页约 1.23 秒；雷德王 25 秒仅收到 562286 字节（约 22 KB/s），识别 WASM 25 秒仅收到 507904 字节（约 20 KB/s），两个大资源均超时。这是实测时点的单个机房结果。
+2026-11-09 GitHub Pages 基线：杭州服务器请求首页约 1.23 秒；当时首个怪兽 GLB 的 25 秒下载量为 562286 字节（约 22 KB/s），识别 WASM 为 507904 字节（约 20 KB/s），两个大资源均超时。这是实测时点的单个机房结果。
 
 参考：[境外域名和区域要求](https://pages.edgeone.ai/document/domain-overview)、[Git 构建配置](https://pages.edgeone.ai/document/edgeone-json)。
 
 ## 发布结构
 
-现有 Caddy 承载游戏 HTTPS 页面；无需额外游戏后端或数据库。源站保留模型、MediaPipe WASM、识别模型和配音，通过 CDN 回源缓存。CDN 不是另外一份需手工同步的素材仓库。
+现有 Caddy 承载游戏 HTTPS 页面，无需额外游戏后端或数据库。源站保留原创怪兽模型、MediaPipe WASM 和识别模型，通过 CDN 回源缓存。LXI 文件管理器可将 `dist/` 内容解压到 `public_html/`，并通过该站点的 `deployment.json` 验证当前版本。
 
 `npm run build` 默认保持 GitHub Pages 和本地同源访问。设置 `ASSET_BASE_URL=https://assets.example.com` 后，构建仅将游戏代码、识别 Worker 中的资源地址改为该域名下 `/assets/<资源内容摘要>/public/...`。Worker 脚本自身、Three.js 模块和页面 SVG 仍由页面同源加载。资源目录按内容摘要保留，代码更新不会改掉未变更素材的目录；旧页面仍能加载其对应素材。
 

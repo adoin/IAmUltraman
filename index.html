@@ -1,57 +1,123 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#09152d"><meta name="description" content="化身光之小英雄，用身体动作释放光线与光轮，守护城市。">
-  <title>光之小英雄 · 奥特曼体感大冒险</title>
-  <link rel="icon" href="./public/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101817">
+  <meta name="description" content="用拳、踢和印式迎战裂域生物的第一人称体感游戏。">
+  <title>裂域回响 · Rift Resonance</title>
+  <link rel="icon" href="./public/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {"imports":{"three":"./public/vendor/three/three.module.js","three/addons/":"./public/vendor/three/addons/"}}
+  </script>
 </head>
 <body>
-  <div class="app">
-    <header class="topbar"><a class="brand" href="./" aria-label="光之小英雄首页"><span class="brand-icon">✦</span><span>光之小英雄<small>ULTRA LITTLE HEROES</small></span></a><div class="top-actions"><span class="local-note"><i></i> 影像仅在本机处理</span><button id="sound" class="icon-button" aria-label="开启声音" aria-pressed="false">♪</button><button id="help" class="quiet-button">玩法指南</button><button id="credits" class="quiet-button">鸣谢</button></div></header>
-    <main>
-      <div class="mission-line"><span class="eyebrow">地球防卫任务 <b id="mission-number">01</b></span><span id="mission-text">日落海湾 · 守护城市</span><span class="live-label"><i></i><span id="input-label">按键 / 点击操作</span></span></div>
-      <section class="arena" aria-label="怪兽对战场景">
-        <canvas id="game" tabindex="-1" aria-label="从英雄双眼看向怪兽的第一人称战斗画面"></canvas>
-        <button id="settings" class="battle-settings" aria-haspopup="dialog" aria-controls="settings-dialog">⚙ 设置</button><div class="battle-hud"><div class="hero-hud"><span class="avatar">✦</span><div><span class="hud-name">光之小英雄 <b id="hero-hp">100 / 100</b></span><div class="health-track"><span id="hero-health"></span></div></div></div><div class="wave-badge"><span>第 <b id="wave">1</b> 波</span><small id="score">守护星星 0</small></div><div class="monster-hud"><span class="hud-name"><small id="monster-type">海湾入侵者</small><span id="monster-name">雷德王</span><b id="monster-hp">110 / 110</b></span><div class="health-track monster-track"><span id="monster-health"></span></div></div></div>
-        <div id="callout" class="callout" aria-live="polite"></div>
-        <div id="celebration" class="celebration" hidden aria-live="polite"><span class="little-tag">MISSION COMPLETE</span><h2>守护成功！</h2><p>怪兽全部退散，日落海湾的灯又亮起来了。</p></div>
-        <div id="threat" class="threat" hidden><span id="threat-name"></span><strong id="threat-hint"></strong><div class="threat-progress"><i id="threat-fill"></i></div></div><div class="guard-meter"><span>护盾 <b id="guard-value">100</b></span><div><i id="guard-fill"></i></div></div><div id="tracking-tip" class="tracking-tip" hidden>让肩膀、手肘和双手都出现在画面里</div>
-        <button id="fullscreen" class="arena-fullscreen" aria-label="全屏游玩">⛶</button><button id="pause" class="arena-pause" aria-label="暂停游戏" hidden>Ⅱ</button>
-        <div id="welcome" class="welcome-layer"><span class="little-tag">你的勇气，就是光</span><h1>小英雄，<br>该你上场了<span>！</span></h1><p>举起双手，凝聚光的力量。<br>和奥特曼一起守护日落海湾。</p><div class="welcome-buttons"><button id="start-camera" class="primary-button" disabled>开启摄像头出战 <span>↗</span></button><button id="start-keyboard" class="secondary-button" disabled>先用按键试玩 <span>→</span></button></div><span id="load-status" class="load-status" role="status">正在准备海湾与怪兽…</span><span class="welcome-foot">单人游玩 · 无需登录 · 适合大朋友陪小朋友一起玩</span></div>
-        <div id="wave-loading" class="center-panel" hidden role="status" aria-live="polite"><h2 id="wave-loading-title">下一场战斗即将开始</h2><p id="wave-loading-message">正在准备怪兽，请稍候…</p><button id="retry-wave" class="primary-button" hidden>重新连接</button></div>
-        <div id="pause-panel" class="center-panel" hidden><span class="little-tag">补充一点光的力量</span><h2>小英雄休息中</h2><p>准备好了，就继续守护城市。</p><button id="resume" class="primary-button">继续冒险 →</button><button id="pause-settings" class="secondary-button">设置</button><button id="restart" class="quiet-button">重新开始</button></div>
-        <div id="arena-touch" class="arena-touch" hidden><button data-battle="left" aria-label="向左闪避">←</button><button data-battle="beam">光线</button><button data-battle="zepellion">哉佩</button><button data-battle="guard" aria-pressed="false">护盾</button><button data-battle="disc">光轮</button><button data-battle="palm">光箭</button><button data-battle="right" aria-label="向右闪避">→</button><button data-battle="help" aria-label="查看动作图解">?</button></div>
-        <div class="scene-caption"><span>◈ SUNSET BAY</span><span id="scene-status">城市正在等待它的小英雄</span></div>
-      </section>
-      <section class="prep-summary"><div><div class="recognition-ready"><span id="pose-status" role="status" data-state="loading">动作识别：准备中…</span><button id="retry-pose" class="text-button" hidden>重新准备</button></div><strong>准备好，再进入战斗</strong><p>先看动作图解、调整站位，再选择摄像头或按键出战。战斗中按 Z 出左拳、X 出右拳，F 或点击画面交替出拳；J / U / K / O 放技能，L 防御，A / D 闪避。</p><small>Esc / P / 空格返回准备区；手机双指轻点画面返回。无需奔跑、跳跃或用力挥拳。</small></div><button id="punch-button" class="secondary-button">普通出拳 <kbd>F</kbd></button></section><section class="control-deck" aria-label="招式和输入设置">
-        <div class="skills"><div class="section-label"><span>你的光之力量</span><small>动作保持一下，让能量聚起来</small></div><div class="skill-grid">
-          <button class="skill-card beam" id="beam-button"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="两条前臂一横一竖，在胸前交叉成十字"><use href="./public/poses.svg#beam"></use></svg><span class="skill-copy"><strong>梅特里姆光线</strong><small>前臂一横一竖，胸前交叉</small><span class="skill-meta">冷却 9.5 秒 <b>J</b></span></span><span class="skill-status" id="beam-status">就绪</span><span class="cooldown" id="beam-cooldown"></span></button>
-          <button class="skill-card beam" id="zepellion-button"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="一条前臂竖直，另一条横在小腹前，摆成 L 形"><use href="./public/poses.svg#zepellion"></use></svg><span class="skill-copy"><strong>哉佩利敖光线</strong><small>聚气、展开，再摆发射姿势</small><span class="skill-meta">冷却 9 秒 <b>U</b></span></span><span class="skill-status" id="zepellion-status">就绪</span><span class="cooldown" id="zepellion-cooldown"></span></button>
-          <button class="skill-card disc" id="disc-button"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="单手举过头顶蓄力"><use href="./public/poses.svg#disc-ready"></use></svg><span class="skill-copy"><strong>八分光轮</strong><small>举过头顶，再向前甩出</small><span class="skill-meta">冷却 2 秒 <b>K</b></span></span><span class="skill-status" id="disc-status">就绪</span><span class="cooldown" id="disc-cooldown"></span></button>
-        <button class="skill-card beam" id="palm-button"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="单手向前推掌，另一手收腰"><use href="./public/poses.svg#palm"></use></svg><span class="skill-copy"><strong>手掌光剑</strong><small>一手放在腰间，另一手向前伸出</small><span class="skill-meta">冷却 2.2 秒 · 伤害 14 <b>O</b></span></span><span class="skill-status" id="palm-status">就绪</span><span class="cooldown" id="palm-cooldown"></span></button><button class="skill-card shield-card" id="guard-button" aria-pressed="false"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="双手在胸前交叉成 X"><use href="./public/poses.svg#guard"></use></svg><span class="skill-copy"><strong>光之护盾</strong><small>胸前交叉双臂，摆成 X</small><span class="skill-meta">最长 2 秒 · 冷却 4 秒 <b>L</b></span></span><span class="skill-status" id="shield-status">就绪</span><span class="shield-charge"><i id="shield-card-fill"></i></span></button></div><div class="defense-controls"><button id="dodge-left" class="defense-button">← 左闪 <kbd>A</kbd></button><button id="show-moves" class="defense-button">动作图解 ↗</button><button id="dodge-right" class="defense-button">右闪 → <kbd>D</kbd></button><span>脚留在原地，让头和肩膀一起向左 / 右移动</span></div><div class="movement-strip"><div><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="双脚站稳，头和肩膀向左侧移"><use href="./public/poses.svg#left"></use></svg><span><strong>← 向左闪</strong><small>身体往你自己的左边侧</small></span></div><div><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="双脚站稳，头和肩膀向右侧移"><use href="./public/poses.svg#right"></use></svg><span><strong>向右闪 →</strong><small>身体往你自己的右边侧</small></span></div></div><div class="energy-line"><span id="gesture-status">点击招式卡，或按 J / U / K / O 释放绝招</span><div class="charge-track"><span id="charge"></span></div></div></div>
-        <aside class="camera-card"><div class="section-label"><span>英雄视窗</span></div><div class="camera-preview" id="preview"><canvas id="skeleton"></canvas><div id="camera-empty"><span>⌁</span><small>让光看见你的动作</small></div><span id="camera-state" class="camera-state">摄像头未开启</span></div><div class="camera-controls"><button id="camera-toggle" class="text-button">开启摄像头</button><label class="text-button file-label">导入动作视频<input id="video-file" type="file" accept="video/*"></label></div></aside>
-      </section>
-      <footer><span>每一个勇敢的小朋友，心中都有一道光。</span><span class="community-link">社区友链 · <a href="https://linux.do/" target="_blank" rel="noopener noreferrer">LINUX DO ↗</a></span><span>留出挥臂空间 · 不用奔跑或跳跃</span></footer>
-    </main>
-  </div>
-  <dialog id="help-dialog"><button class="dialog-close" data-close aria-label="关闭">×</button><span class="eyebrow">HERO HANDBOOK</span><h2>跟着小人，学会光之力量</h2><p class="guide-intro">面对摄像头，先站在画面中央。让头、肩膀、手肘和双手完整入镜；左右手版本都可以。</p><div class="punch-guide"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="先屈肘收拳，再向前推出，最后收回"><use href="./public/poses.svg#punch"></use></svg><div><h3>普通出拳 · 战斗的基本动作</h3><p>手臂先弯曲收在胸前，再向前推出，收回后可继续打下一拳。左右交替也可以，轻轻做就好。</p><span class="rule-pill">近身命中每拳 12 点伤害 · 不消耗技能冷却 · 按 Z 左拳 / X 右拳 / F 交替</span></div></div><div class="guide-grid">
-<article class="move-guide"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="右腕在右肘正上方，左掌朝下，两条小臂交叉"><use href="./public/poses.svg#beam"></use></svg><h3>① 梅特里姆光线</h3><p>右肘稍向右打开，手腕举到肘的正上方。左手并指、掌心朝地，从右小臂外侧横过，摆成十字。停约半秒发射，再放下双手。也可以左右对调。</p><span class="rule-pill">冷却 9.5 秒 · 按 J</span></article>
-<article class="move-guide"><div class="pose-sequence"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="双臂在肩膀高度向两侧充分展开"><use href="./public/poses.svg#spread"></use></svg><span>→</span><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="展开后将两条小臂摆成 L 形"><use href="./public/poses.svg#zepellion"></use></svg></div><h3>② 哉佩利敖光线</h3><p>① 双手在胸前合拢聚气。② 双臂在肩膀高度向两侧充分展开，停一下。③ 再将两条小臂一横一竖，摆成 L 形或十字，保持约一秒发射。</p><span class="rule-pill">冷却 9 秒 · 按 U</span></article>
-<article class="move-guide"><div class="pose-sequence"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="第一步：单手举过头顶"><use href="./public/poses.svg#disc-ready"></use></svg><span>→</span><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="第二步：向前下方甩出"><use href="./public/poses.svg#disc-release"></use></svg></div><h3>③ 八分光轮</h3><p>一只手举过头顶，停约半秒蓄力；再向前下方甩出。左右手都行。</p><span class="rule-pill">冷却 2 秒 · 按 K</span></article>
-<article class="move-guide"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="双手交叉在胸前"><use href="./public/poses.svg#guard"></use></svg><h3>④ 光之护盾</h3><p>双手交叉在胸前，手腕举到对侧肩前，护盾最多展开 2 秒。放下手可以提前收盾，冷却结束后重新举手。</p><span class="rule-pill">收盾后冷却 4 秒 · 按住 L</span><p class="energy-explain">按键试玩时，松开 L 收盾，冷却结束后再按。格挡和维持护盾都会消耗能量，收盾期间逐渐恢复。</p></article>
-<article class="move-guide"><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="单手向前推掌"><use href="./public/poses.svg#palm"></use></svg><h3>⑤ 手掌光剑</h3><p>一只手放在腰间，另一只手向前伸出（不要求完全伸直）。停约半秒发出光剑，随后收回手臂。怪兽近身时先用普通拳击退它。</p><span class="rule-pill">冷却 2.2 秒 · 伤害 14 · 按 O</span></article></div><div class="dodge-guide"><h3>左右闪避：脚不跑，身体轻轻侧</h3><div class="dodge-steps"><div><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="向自己的左侧移动头和肩膀"><use href="./public/poses.svg#left"></use></svg><strong>← 自己的左边</strong><small>头和肩膀一起向左侧移 · 按 A</small></div><div><svg class="pose-icon" viewBox="0 0 160 145" role="img" aria-label="向自己的右侧移动头和肩膀"><use href="./public/poses.svg#right"></use></svg><strong>自己的右边 →</strong><small>头和肩膀一起向右侧移 · 按 D</small></div></div><p>不要只歪头或只挥手；肩膀也要移动。躲完回到中间。站位变了，可到设置里“站回中央，校准侧身位置”。</p></div><p class="dialog-note">远处可用光线与光轮。怪兽接近身前会打断远程招式，近身连续命中三拳可把它击退，再用远程技能。走近本身不会扣血，看怪兽抬臂出招再防御；巨眼撞击用侧身或护盾应对，横扫和震波用护盾格挡。不用奔跑或跳跃；先开“安心练习”也可以。</p><button class="primary-button" data-close>我准备好啦 →</button></dialog>
-<dialog id="credits-dialog" aria-labelledby="credits-title"><button class="dialog-close" data-close aria-label="关闭">×</button><span class="eyebrow">MADE POSSIBLE BY</span><h2 id="credits-title">制作与鸣谢</h2><p class="credits-intro">感谢创作者和开源社区，为这段光之冒险提供模型、字体与技术。</p><div class="credits-list"><article class="credit-item"><h3>中文场景配音 · Qwen3-TTS</h3><p>Qwen 团队模型生成，Ryan 音色，原创场景台词。模型许可 Apache-2.0。<a href="https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice" target="_blank" rel="noopener noreferrer">模型来源</a> · <a href="./public/audio/SOURCE.md" target="_blank" rel="noopener noreferrer">配音说明</a></p></article><article class="credit-item"><h3>加恩Q · Gan Q from Ultraman Gaia</h3><p>aquanort 发布于 Sketchfab，CC BY 4.0。<a href="https://sketchfab.com/3d-models/gan-q-from-ultraman-gaia-67e87e6be58d46e7b7b87aaf1eb40f72" target="_blank" rel="noopener noreferrer">模型来源</a></p></article><article class="credit-item"><h3>雷德王 · Red King</h3><p>Violi / SlightlyPurplish 制作，chaosFerEBIRTH 发布于 Sketchfab，CC BY 4.0。适配材质、贴图、骨骼与战斗动作。<a href="https://sketchfab.com/3d-models/red-king-ultraman-kaiju-all-time-2b1f4461cf454c178814b2948a442fd0" target="_blank" rel="noopener noreferrer">模型来源</a></p></article><article class="credit-item"><h3>Kenney · City Kit Commercial 2.1</h3><p>商业建筑与摩天楼模型，CC0。<a href="https://kenney.nl/assets/city-kit-commercial" target="_blank" rel="noopener noreferrer">素材来源</a></p></article>
-<article class="credit-item featured-credit"><div class="credit-heading"><h3>Ultraman Tiga · 迪迦人物模型</h3><span class="license-tag">CC BY-NC</span></div><p>原作者：<a href="https://blendswap.com/profile/1180296" target="_blank" rel="noopener noreferrer">Extrazhang</a> · 来源：<a href="https://blendswap.com/blend/26877" target="_blank" rel="noopener noreferrer">BlendSwap</a></p><p>用于第一人称手臂与第三人称角色。基于原模型裁切手臂、按眼位和肩位适配骨架与蒙皮、转换 PBR 材质，并适配出拳、光线、光轮和护盾动作；第三人称保留完整身体并使用独立的全身骨架。</p><p class="credit-note">按原页面的“署名—非商业”许可使用。<a href="https://blendswap.com/blend/26877/download" target="_blank" rel="noopener noreferrer">查看作者来源与许可声明 ↗</a></p></article>
-<article class="credit-item"><div class="credit-heading"><h3>Quaternius · Universal Animation Library</h3><span class="license-tag">CC0 1.0</span></div><p>出拳试片使用 <code>Punch_Cross</code>，已按迪迦手臂骨架重定向。</p><a href="https://quaternius.com/packs/universalanimationlibrary.html" target="_blank" rel="noopener noreferrer">素材来源 ↗</a></article><article class="credit-item"><div class="credit-heading"><h3>迪迦全身模型 · 胜利升空</h3><span class="license-tag">非商业同人</span></div><p>网络下载的社区模型，原作者未署名；原包声明仅供学习研究、不得商用。本项目按非商业同人使用，保留原始 A-pose 并摆正朝向，升空由游戏代码驱动。</p><a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">来源与处理记录 ↗</a></article>
-<article class="credit-item"><div class="credit-heading"><h3>巴尔坦星人 · 美菲拉斯 · 卡欧斯三兄弟 · 杰顿 · 机械哥莫拉 · 迦拉克隆 · 加坦杰厄（MMD）</h3><span class="license-tag">非商业同人</span></div><p>巴尔坦、美菲拉斯、卡欧斯三兄弟、杰顿、机械哥莫拉、迦拉克隆由 这是我的刀盾 发布，加坦杰厄由 十三月 发布（均为 MMD PMD/PMX），原作版权归各自权利方。本项目用 Blender + mmd_tools 转成 GLB，拆分材质、放下手臂、统一身高；迦拉克隆的尾巴额外按弧线折到身后并做柔性权重。</p><a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">来源与处理记录 ↗</a></article><article class="credit-item"><div class="credit-heading"><h3>Three.js</h3><span class="license-tag">MIT</span></div><p>Three.js authors · 三维场景、模型和光效渲染。</p><a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener noreferrer">项目来源 ↗</a></article>
-<article class="credit-item"><div class="credit-heading"><h3>MediaPipe · Pose Landmarker</h3><span class="license-tag">Apache-2.0</span></div><p>Google LLC · 设备本机的身体姿态与动作识别。</p><a href="https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker" target="_blank" rel="noopener noreferrer">项目与模型来源 ↗</a></article>
-<article class="credit-item"><div class="credit-heading"><h3>Noto Sans SC</h3><span class="license-tag">SIL OFL 1.1</span></div><p>Copyright 2014–2021 Adobe · 中文字体，经 Google Fonts 提供。</p><a href="https://github.com/google/fonts/blob/main/ofl/notosanssc/OFL.txt" target="_blank" rel="noopener noreferrer">字体来源与许可 ↗</a></article>
-</div><p class="dialog-note">本项目为非商业同人体感游戏。角色、怪兽与城市模型的来源和许可见上方鸣谢，战斗交互由本项目制作；不代表角色权利方或素材作者的官方作品或推荐。</p><button class="primary-button" data-close>返回准备区 →</button></dialog>
-  <dialog id="settings-dialog" aria-label="设置"><div class="settings-bar"><button class="dialog-close" data-close aria-label="关闭">×</button></div><div class="settings-body"><label class="setting-row">语言<select id="language" aria-label="语言"><option value="zh" lang="zh-CN">中文</option><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option></select></label><label class="setting-row">战斗音乐<input type="checkbox" id="music-enabled" checked></label><label class="setting-row">英雄语音<input type="checkbox" id="voice-enabled" checked></label><label class="setting-row file-label">本地背景音乐<input type="file" id="music-file" accept="audio/*"><span id="music-file-name">选择音频</span></label><button id="music-reset" class="quiet-button" hidden>恢复海湾主题曲</button><label class="setting-row">战斗难度<select id="difficulty"><option value="easy">小英雄 · 从容应战</option><option value="normal">勇士 · 更快的挑战</option></select></label><label class="setting-row">画面效果<select id="quality"><option value="high">精细</option><option value="low">流畅</option></select></label><label class="setting-row">视角<select id="view-mode"><option value="first" selected>第一人称 · 双眼视角</option><option value="third">第三人称 · 身后视角</option></select></label><p id="view-mode-state" class="dialog-note" role="status" hidden></p><button id="recenter" class="quiet-button">站回中央，校准侧身位置</button><label class="setting-row">动作宽容度<select id="sensitivity"><option value="easy">轻松 · 推荐小朋友</option><option value="normal">标准</option></select></label><label class="setting-row">显示骨骼线<input type="checkbox" id="show-skeleton" checked></label><label class="setting-row">安心练习 <small>怪兽不消耗守护能量</small><input type="checkbox" id="practice"></label><label class="setting-row">识别诊断<input type="checkbox" id="show-debug"></label><pre id="debug" hidden>等待动作输入</pre><div id="replay-controls" hidden><label class="setting-row">视频播放速度<select id="replay-speed"><option value="0.5">0.5 倍</option><option value="1" selected>1 倍</option><option value="1.5">1.5 倍</option></select></label><button id="replay-toggle" class="quiet-button">暂停 / 播放视频</button></div><p class="dialog-note">视频与识别在本机处理，不上传、不保存。进入准备区会自动准备动作识别，关闭影像后可继续复用。摄像头失败时仍可用按键或视频游玩。</p><button id="stop-input" class="secondary-button">关闭影像，使用按键</button></div></dialog>
-  <script type="importmap">{"imports":{"three":"./public/vendor/three/three.module.js","three/addons/":"./public/vendor/three/addons/"}}</script>
+  <main class="arena" id="arena">
+    <canvas id="game" aria-label="第一人称战斗场景" tabindex="-1"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="brand" aria-label="Rift Resonance"><span class="brand-mark" aria-hidden="true">◈</span> RIFT / RESONANCE</div>
+      <div class="top-actions">
+        <button id="guide-open" data-copy="guide">招式</button>
+        <button id="settings-open" data-copy="settings">设置</button>
+        <button id="pause" data-copy="pause" hidden>暂停</button>
+      </div>
+    </header>
+
+    <section class="landing" id="landing" aria-labelledby="welcome-title">
+      <div class="landing-body">
+        <p class="kicker" data-copy="location">北闸 · 封锁区</p>
+        <h1 id="welcome-title" data-copy="title">裂域回响</h1>
+        <p class="lead" data-copy="lead">守住封锁线。近身用拳脚破敌，拉开距离后结印甩出能量。</p>
+        <div class="entry-buttons">
+          <button class="primary" id="start-keyboard" data-copy="keyboard" disabled>按键出战</button>
+          <button id="start-camera" data-copy="camera" disabled>开启体感</button>
+        </div>
+        <p class="status" id="load-status" role="status">正在装载战场</p>
+        <button id="retry" data-copy="retry" hidden>重试</button>
+      </div>
+    </section>
+
+    <section class="hud" id="hud" hidden aria-label="战斗状态">
+      <div class="vitals">
+        <div class="vital-label"><span data-copy="integrity">生命</span><b id="hp-value">100</b></div>
+        <meter id="hp" min="0" max="100" value="100" aria-label="生命"></meter>
+        <div class="vital-label energy"><span data-copy="guard">护盾</span><b id="guard-value">100</b></div>
+        <meter id="guard" min="0" max="100" value="100" aria-label="护盾"></meter>
+      </div>
+      <div class="enemy">
+        <p class="kicker" id="wave"></p>
+        <h2 id="enemy-name"></h2>
+        <meter id="enemy-hp" min="0" max="100" value="100" aria-label="敌人生命"></meter>
+        <small id="remaining"></small>
+      </div>
+      <p class="threat" id="threat" hidden></p>
+      <div class="reticle" aria-hidden="true"><i></i></div>
+      <p class="feedback" id="feedback" role="status" hidden></p>
+      <div class="pose-status" id="pose-status" hidden>
+        <span id="pose-label" role="status"></span>
+        <progress id="seal-progress" max="1" value="0" hidden></progress>
+      </div>
+      <div class="combat-controls" aria-label="战斗操作">
+        <div class="melee-controls">
+          <button id="dodge-left" data-held="left" aria-label="向左闪避"><kbd>A</kbd><span>←</span></button>
+          <button data-action="punch" data-side="left"><kbd>Z</kbd><span data-copy="leftPunch">左拳</span></button>
+          <button data-action="punch" data-side="right"><kbd>X</kbd><span data-copy="rightPunch">右拳</span></button>
+          <button data-action="kick" data-side="left"><kbd>C</kbd><span data-copy="leftKick">左踢</span></button>
+          <button data-action="kick" data-side="right"><kbd>V</kbd><span data-copy="rightKick">右踢</span></button>
+          <button data-held="guard"><kbd>L</kbd><span data-copy="guard">护盾</span></button>
+          <button id="dodge-right" data-held="right" aria-label="向右闪避"><kbd>D</kbd><span>→</span></button>
+        </div>
+        <div class="ranged-controls" aria-label="远程招式">
+          <button data-action="pulse"><kbd>1</kbd><span data-copy="pulse">脉冲</span><small></small></button>
+          <button data-action="lance"><kbd>2</kbd><span data-copy="lance">裂矛</span><small></small></button>
+          <button data-action="burst"><kbd>3</kbd><span data-copy="burst">爆印</span><small></small></button>
+          <button data-action="chain"><kbd>4</kbd><span data-copy="chain">连弧</span><small></small></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="preview" id="preview" hidden>
+      <video id="video" autoplay muted playsinline></video>
+      <button id="recenter" data-copy="recenter">重新校准</button>
+    </aside>
+    <div class="hit-veil" id="hit-veil" hidden aria-hidden="true"></div>
+
+    <dialog id="guide" aria-labelledby="guide-title">
+      <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
+      <dl class="guide-list">
+        <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
+        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾，重心小幅侧移可闪避。预警标明必须格挡的攻击。</dd></div>
+        <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手靠近胸前，印式亮起后将一手轻甩出去。</dd></div>
+        <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>
+        <div><dt data-copy="burst">爆印</dt><dd data-copy="burstHelp">双手在腰前靠近，再轻甩。爆炸伤及附近敌人。</dd></div>
+        <div><dt data-copy="chain">连弧</dt><dd data-copy="chainHelp">胸前一手叠在另一手上方，再轻甩。能量会跳向附近敌人。</dd></div>
+      </dl>
+      <p class="status" data-copy="cameraHelp">体感只需轻微动作。让肩、髋、膝、脚踝入镜，留出活动空间。</p>
+    </dialog>
+
+    <dialog id="settings" aria-labelledby="settings-title">
+      <header><h2 id="settings-title" data-copy="settings">设置</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
+      <div class="setting"><label for="language" data-copy="language">语言</label><select id="language"><option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select></div>
+      <div class="setting"><label for="difficulty" data-copy="difficulty">战斗强度</label><select id="difficulty"><option value="forgiving" data-copy="standard">标准</option><option value="intense" data-copy="intense">高压</option></select></div>
+      <div class="setting"><label for="lenient" data-copy="lenient">宽松识别</label><input id="lenient" type="checkbox" checked></div>
+      <div class="setting"><label for="practice" data-copy="practice">无伤练习</label><input id="practice" type="checkbox"></div>
+      <div class="setting"><label for="sound" data-copy="sound">音效</label><input id="sound" type="checkbox" checked></div>
+      <div class="setting"><label for="show-preview" data-copy="preview">摄像头预览</label><input id="show-preview" type="checkbox" checked></div>
+      <div class="setting"><label for="upload" data-copy="video">导入动作视频</label><input id="upload" type="file" accept="video/*"></div>
+      <p class="status" data-copy="privacy">摄像头与视频仅在本机处理。</p>
+    </dialog>
+
+    <section class="landing" id="results" hidden aria-labelledby="result-title">
+      <div class="landing-body">
+        <h1 id="result-title"></h1>
+        <p class="lead" id="result-stats"></p>
+        <button class="primary" id="restart" data-copy="again">再战</button>
+        <button id="home" data-copy="home">返回</button>
+      </div>
+    </section>
+  </main>
   <script type="module" src="./src/main.js"></script>
-</body></html>
-
-
-
+</body>
+</html>
