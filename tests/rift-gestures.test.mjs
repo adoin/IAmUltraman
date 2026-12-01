@@ -24,6 +24,7 @@ test('small mirrored punch and kick motions return their correct side without a 
     const punched = punch.update(bent,160);
     assert.equal(punched.action,'punch');
     assert.equal(punched.side,side);
+    assert.ok(left ? punched.aim.x>.5 : punched.aim.x<.5);
     assert.equal(punch.update(bent,220).action,null);
 
     const kick = new GestureRecognizer();
@@ -35,6 +36,7 @@ test('small mirrored punch and kick motions return their correct side without a 
     const out=kick.update(raised,160);
     assert.equal(out.action,'kick');
     assert.equal(out.side,side);
+    assert.ok(out.aim.y>punched.aim.y);
     assert.equal(kick.update(raised,220).action,null);
   }
 });
@@ -72,4 +74,18 @@ test('partial frames restrict only the unavailable limbs and losing the subject 
   gestures.update(null,345);
   body[16]=point(.59,.36,-.103);
   assert.equal(gestures.update(body,400).action,null);
+});
+
+test('small calibrated torso translations drive both movement axes and recenter clears them',() => {
+  const recognizer = new GestureRecognizer();
+  const initial = recognizer.update(neutral(),100);
+  assert.equal(initial.moveX,0);
+  assert.equal(initial.moveDepth,0);
+  const closer = neutral().map(({x,y,...rest})=>point(.62+(x-.5)*1.25,.45+(y-.45)*1.25,rest.z));
+  const shifted = recognizer.update(closer,175);
+  assert.ok(shifted.moveX<-.2 && shifted.moveDepth>.4);
+  recognizer.reset();
+  const recentered = recognizer.update(closer,250);
+  assert.equal(recentered.moveX,0);
+  assert.equal(recentered.moveDepth,0);
 });

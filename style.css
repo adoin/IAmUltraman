@@ -26,7 +26,7 @@ button.primary:hover:not(:disabled){background:#c5ffe0;color:#102e23}
 h1,h2,p{margin:0}
 .arena{position:relative;isolation:isolate;width:100%;height:100vh;height:100dvh;min-height:340px;overflow:hidden}
 #game,.vignette{position:absolute;inset:0;width:100%;height:100%}
-#game{display:block;background:#293c39;outline:none}
+#game{display:block;background:#293c39;outline:none;touch-action:none}
 .vignette{pointer-events:none;background:linear-gradient(180deg,#101917d9,transparent 25%,transparent 63%,#101917d8),radial-gradient(ellipse at center,transparent 44%,#0c151671 100%)}
 .topbar{position:absolute;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:16px clamp(14px,3vw,42px);gap:.8rem;z-index:4}
 .brand{display:flex;align-items:center;gap:.65rem;font-family:"Bahnschrift","Arial Narrow",system-ui,sans-serif;font-weight:700;font-size:.83rem;letter-spacing:.14em;color:#e2eee4;white-space:nowrap}
@@ -63,11 +63,13 @@ meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
 }
 .reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:21px;height:21px;border:1px solid #e3ffe292;border-radius:50%;display:grid;place-items:center}
 .reticle i{width:3px;height:3px;border-radius:50%;background:#f1ffe9}
+.reticle.locked{color:var(--mint);border-color:currentColor;box-shadow:0 0 0 2px #24392e99}
+.reticle.locked i{background:currentColor}
 .feedback{position:absolute;top:56%;width:100%;text-align:center;font-size:clamp(.92rem,2vw,1.3rem);font-weight:850;color:#d0ffe3}
-.pose-status{position:absolute;bottom:8.25rem;left:50%;transform:translateX(-50%);width:min(78vw,310px);text-align:center;font-size:.87rem;color:var(--mint)}
+.pose-status{position:absolute;bottom:10.6rem;left:50%;transform:translateX(-50%);width:min(78vw,310px);text-align:center;font-size:.87rem;color:var(--mint)}
 .pose-status progress{display:block;width:100%;height:.4rem;margin-top:.3rem;accent-color:#a1edca}
 .combat-controls{position:absolute;bottom:max(.85rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(96%,570px);display:grid;gap:.42rem}
-.melee-controls,.ranged-controls{display:flex;gap:.32rem;justify-content:center}
+.move-controls,.melee-controls,.ranged-controls{display:flex;gap:.32rem;justify-content:center}
 .combat-controls button{white-space:nowrap;padding:.22rem .42rem;min-height:2.5rem;line-height:1.25;font-size:.79rem}
 .combat-controls button[aria-disabled="true"]{opacity:.54;cursor:default}
 .combat-controls button small{color:#d6efc7;margin-left:.25rem}
@@ -96,8 +98,7 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
   .landing{align-items:end;padding:0 6vw 18dvh;background:linear-gradient(0deg,#0e1918fa,#101b1980 45%,transparent 77%)}
   .vitals{top:65px}
   .enemy{top:65px;left:auto;right:12px;transform:none;width:43vw;text-align:right}
-  .melee-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.22rem}
-  .melee-controls [data-action="kick"],.melee-controls [data-held="guard"]{order:1}
+  .melee-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.22rem}
   .combat-controls button{padding:.16rem .24rem;font-size:.72rem;white-space:normal;min-width:0}
   .combat-controls kbd{display:none}
   .preview{bottom:9.6rem}

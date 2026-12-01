@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {CREATURES,MOVES,isMelee} from './combat.js';
+import {ARENA,CREATURES,MOVES,isMelee} from './combat.js';
+import {chooseScreenTarget} from './targeting.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const random = i => ((Math.sin(i*78.233)*43758.5453)%1+1)%1;
 const standard = (color,roughness=.72,metalness=.18) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const lightMaterial = color => new THREE.MeshBasicMaterial({color,toneMapped:false});
 const modelURL = name => new URL('../public/models/creatures/'+name+'.glb',import.meta.url).href;
+const worldZ = depth => ARENA.eyeOrigin-depth;
 
 export class BattleScene {
   constructor(canvas,battle) {
@@ -16,6 +18,9 @@ export class BattleScene {
     this.clock = 0;
     this.models = new Map();
     this.actors = new Map();
+    this.hitRay = new THREE.Raycaster();
+    this.ndc = new THREE.Vector2();
+    this.selection = null;
     this.effects = [];
     this.kickback = 0;
     this.source = null;
@@ -214,6 +219,7 @@ export class BattleScene {
     const loader = new GLTFLoader();
     await Promise.all(Object.keys(CREATURES).map(async kind => {
       const asset = await loader.loadAsync(modelURL(kind));
+      asset.hitBounds = new THREE.Box3().setFromObject(asset.scene);
       this.models.set(kind,asset);
     }));
     this.showDemo();
@@ -275,8 +281,8 @@ export class BattleScene {
     const {root,mixer,shadow,marker} = actor;
     const time = this.battle.time;
     const elapsed = time-(enemy.deadAt ?? time);
-    root.position.set(enemy.x,enemy.hp ? 0 : -Math.min(.47,elapsed*.49),1.6-enemy.distance);
-    const angle = Math.atan2(this.battle.lean-enemy.x,enemy.distance);
+    root.position.set(enemy.x,enemy.hp ? 0 : -Math.min(.47,elapsed*.49),worldZ(enemy.distance));
+    const angle = Math.atan2(this.battle.eyeX-enemy.x,enemy.distance-this.battle.player.depth);
     root.rotation.y = angle;
     root.visible = enemy.hp > 0 || elapsed<.85;
     shadow.position.set(root.position.x,.026,root.position.z);
@@ -305,22 +311,65 @@ export class BattleScene {
     mixer.update(dt);
   }
 
+  aimAt(point,tolerance=0) {
+    this.camera.updateMatrixWorld();
+    this.hitRay.setFromCamera(this.ndc.set(point.x*2-1,1-point.y*2),this.camera);
+    const candidates = [];
+    for (const enemy of this.battle.enemies) {
+      const actor = this.actors.get(enemy.id);
+      if (!actor || enemy.hp<=0) continue;
+      actor.root.updateMatrixWorld();
+      const box = actor.source.hitBounds.clone().applyMatrix4(actor.root.matrixWorld);
+      const center = box.getCenter(v());
+      if (center.z>=this.camera.position.z) continue;
+      const {min,max} = box;
+      const bounds = {left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
+      for (const x of [min.x,max.x]) for (const y of [min.y,max.y]) for (const z of [min.z,max.z]) {
+        const projected = v(x,y,z).project(this.camera);
+        const px = .5+projected.x*.5, py = .5-projected.y*.5;
+        bounds.left = Math.min(bounds.left,px);
+        bounds.right = Math.max(bounds.right,px);
+        bounds.top = Math.min(bounds.top,py);
+        bounds.bottom = Math.max(bounds.bottom,py);
+      }
+      if (bounds.left>1 || bounds.right<0 || bounds.top>1 || bounds.bottom<0) continue;
+      const contact = this.hitRay.ray.intersectBox(box,v());
+      const depth = this.camera.position.distanceTo(contact??center);
+      candidates.push({enemy,bounds,center,contact,depth});
+    }
+    const match = chooseScreenTarget(point,candidates,tolerance);
+    if (!match) return {target:null,point,contact:null};
+    const hit = match.contact??match.center;
+    const {enemy} = match;
+    return {target:enemy,point,contact:{x:hit.x-enemy.x,y:hit.y,z:hit.z-worldZ(enemy.distance)}};
+  }
+
+  impactPoint(action) {
+    const {target,contact,point} = action;
+    if (target) return v(target.x+(contact?.x??0),contact?.y??CREATURES[target.kind].height*.55,
+      worldZ(target.distance)+(contact?.z??0));
+    const screen = point??{x:.5,y:.5};
+    this.hitRay.setFromCamera(this.ndc.set(screen.x*2-1,1-screen.y*2),this.camera);
+    return this.hitRay.ray.at(Math.min(14,MOVES[action.kind].reach),v());
+  }
+
   event(event) {
     const {action,enemy,attack,type} = event;
     if (type==='launch') {
-      const target = action.target;
       const move = MOVES[action.kind];
       const sign = action.side==='left'?-1:1;
-      this.projectile(v(this.battle.lean*.9+sign*.4,1.55,.26),
-        v(target.x,CREATURES[target.kind].height*.57,1.6-target.distance),move.color,move.impact-move.release,action.kind);
+      this.projectile(v(this.battle.eyeX+sign*.4,1.55,worldZ(this.battle.player.depth)-1.34),
+        this.impactPoint(action),move.color,move.impact-move.release,action.kind);
       this.kickback = .034;
     } else if (type==='enemy-launch' && attack.kind==='shot') {
       const creature = CREATURES[enemy.kind];
-      this.projectile(v(enemy.x,creature.height*.62,1.6-enemy.distance),v(attack.aim,1.48,1.7),creature.color,attack.travel,'enemy');
+      this.projectile(v(enemy.x,creature.height*.62,worldZ(enemy.distance)),
+        v(attack.aim,1.48,worldZ(attack.aimDepth)+.1),creature.color,attack.travel,'enemy');
     } else if (type==='enemy-launch' && attack.kind==='surge') {
-      this.ring(v(enemy.x,.06,1.6-enemy.distance),0xff8f71,attack.travel,enemy.distance+1);
+      this.ring(v(enemy.x,.06,worldZ(enemy.distance)),0xff8f71,attack.travel,this.battle.rangeTo(enemy)+1);
     } else if (type==='hit') {
-      this.spark(v(enemy.x,CREATURES[enemy.kind].height*.52,1.7-enemy.distance),MOVES[action.kind].color??0xffc292);
+      this.spark(enemy===action.target ? this.impactPoint(action) :
+        v(enemy.x,CREATURES[enemy.kind].height*.52,worldZ(enemy.distance)+.1),MOVES[action.kind].color??0xffc292);
       if (action.kind==='burst') this.ring(v(enemy.x,.05,1.6-enemy.distance),0xffa86a,.41,3.8);
       if (action.kind==='chain' && enemy!==action.target) {
         this.projectile(v(action.target.x,1.2,1.6-action.target.distance),
@@ -379,7 +428,7 @@ export class BattleScene {
     }});
   }
 
-  render(dt,tracking) {
+  render(dt,tracking,point,tolerance) {
     const activeDt = this.battle.active ? dt : 0;
     this.clock += this.battle.paused ? 0 : dt;
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
@@ -405,14 +454,18 @@ export class BattleScene {
     }
     this.effects = this.effects.filter(effect => effect.age < effect.life);
     this.kickback *= Math.exp(-advanceEffects*12);
-    this.camera.position.x = THREE.MathUtils.lerp(this.camera.position.x,this.battle.lean*.9,1-Math.exp(-dt*14));
-    this.camera.position.y = 1.83+this.kickback*Math.sin(this.clock*65);
+    const {player,movement} = this.battle;
+    const pace = Math.min(1,Math.hypot(movement.x,movement.depth));
+    this.camera.position.x = this.battle.eyeX;
+    this.camera.position.z = worldZ(player.depth);
+    this.camera.position.y = 1.83+Math.sin(this.clock*11)*pace*.037+this.kickback*Math.sin(this.clock*65);
     const nearest = this.battle.target;
-    this.focusRing.visible = !!nearest && this.battle.status==='playing';
-    if (nearest) this.focusRing.position.set(nearest.x,.045,1.6-nearest.distance);
-    const focus = nearest && nearest.distance<5 && CREATURES[nearest.kind].height>4 ? 2.25 : 1.71;
+    const focus = nearest && this.battle.rangeTo(nearest)<5 && CREATURES[nearest.kind].height>4 ? 2.25 : 1.71;
     this.focusY = THREE.MathUtils.lerp(this.focusY??1.71,focus,1-Math.exp(-dt*3.2));
-    this.camera.lookAt(this.battle.lean*.39,this.focusY,-7);
+    this.camera.lookAt(player.x+this.battle.lean*.39,this.focusY,worldZ(player.depth)-8.6);
+    this.selection = this.battle.status==='playing' ? this.aimAt(point,tolerance).target : null;
+    this.focusRing.visible = !!this.selection;
+    if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
     this.animateViewmodel(tracking);
     this.renderer.autoClear = true;
     this.renderer.render(this.scene,this.camera);
@@ -431,6 +484,8 @@ export class BattleScene {
     const hold = skill && action.age < action.windup + move.release;
     const step = Math.sin(this.clock*2.4)*.014;
     const formingKind = skill ? action.kind : tracking?.seal;
+    const reachX = action?.point ? (action.point.x-.5)*Math.min(1.4,this.viewCamera.aspect)*tight : 0;
+    const reachY = action?.point ? (.56-action.point.y)*tight*.64 : 0;
     for (const [i,hand] of this.gloves.entries()) {
       const side = i===0?-1:1;
       const chosen = action?.side === (side<0?'left':'right');
@@ -448,6 +503,8 @@ export class BattleScene {
         hand.rotation.z = -side*.31;
       } else if (action?.kind==='punch' && chosen) {
         hand.position.set(side*(base-.18*tight),-.51+.26*tight,-.98-.66*tight);
+        hand.position.x += reachX;
+        hand.position.y += reachY;
         hand.rotation.x -= .6*tight;
       } else if (forming) {
         const bind = hold || !action;
@@ -462,6 +519,8 @@ export class BattleScene {
       boot.visible = display && action?.kind==='kick' && chosen;
       if (boot.visible) {
         boot.position.set(side*(.30-.24*tight),-.86+.59*tight,-.88-.83*tight);
+        boot.position.x += reachX;
+        boot.position.y += reachY;
         boot.rotation.set(-.4+1.0*tight,side*.16,side*.12);
       }
     }

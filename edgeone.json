@@ -1,6 +1,6 @@
 {
-  "buildCommand": "npm test && npm run build",
-  "installCommand": "npm ci",
+  "buildCommand": "node -e \"console.error('Production releases are published only to https://adoin.github.io/ultraman-play/'); process.exitCode = 1\"",
+  "installCommand": "node --version",
   "outputDirectory": "dist",
   "headers": [
     {

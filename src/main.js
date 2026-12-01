@@ -4,6 +4,7 @@ import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
 import {GameAudio} from './game-audio.js';
 import {initLanguageUI,t} from './i18n.js';
+import {CENTER_AIM,limitAim} from './targeting.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -17,6 +18,8 @@ const keyMoves = {
   Digit1:['pulse'],Digit2:['lance'],Digit3:['burst'],Digit4:['chain'],
   KeyJ:['pulse'],KeyU:['lance'],KeyK:['burst'],KeyO:['chain'],
 };
+const movementKeys = {KeyA:'left',KeyD:'right',KeyW:'forward',KeyS:'back',KeyL:'guard'};
+const aimKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
 let scene;
 let mode = 'keyboard';
 let loaded = false;
@@ -36,6 +39,15 @@ let transient = null;
 let hitUntil = 0;
 let firstFrame;
 let loadPending = null;
+let aim = CENTER_AIM;
+let assistedAim = false;
+
+function aimTolerance() { return assistedAim ? .08 : .012; }
+
+function actAt(kind,side,prepared=false,point=aim) {
+  if (!battle.active || !scene) return false;
+  return battle.act(kind,side,prepared,scene.aimAt(point,aimTolerance()));
+}
 
 export const battle = new BattleEngine(event => {
   scene?.event(event);
@@ -46,7 +58,7 @@ export const battle = new BattleEngine(event => {
   if (type==='hit') {
     transient = {raw:'−'+damage,until:battle.time+.45};
   } else if (type==='miss') {
-    transient = {key:'miss',until:battle.time+.55};
+    transient = {key:action.target?'miss':'missAim',until:battle.time+.55};
   } else if (type==='range-blocked') {
     transient = {key:'backOff',until:battle.time+.75};
   } else if (type==='wave-clear') {
@@ -80,7 +92,10 @@ const pose = new PoseService({
     tracking = recognizer.update(data.points,data.time,data.width,data.height);
     if (tracking.armed && !previous?.armed) audio.play('seal');
     setDefense();
-    if (tracking.action && !battle.act(tracking.action,tracking.side,true)) {
+    if (!tracking.action) return;
+    aim = tracking.aim;
+    assistedAim = true;
+    if (!actAt(tracking.action,tracking.side,true)) {
       if (MOVES[tracking.action].cooldown && battle.cooldown(tracking.action)>0) {
         transient = {raw:t(tracking.action)+' '+battle.cooldown(tracking.action).toFixed(1)+'s',until:battle.time+.6};
       }
@@ -108,7 +123,7 @@ function updateHUD() {
   if (!$('results').hidden) updateResult();
   setText($('pause'),t(manualPause?'resume':'pause'));
   if ($('hud').hidden) return;
-  const target = battle.target;
+  const target = scene?.selection;
   const enemyAttacker = battle.enemies.find(enemy => enemy.attack);
   const alive = battle.enemies.filter(enemy => enemy.hp>0).length;
   $('hp').value = battle.hp;
@@ -116,9 +131,13 @@ function updateHUD() {
   setText($('hp-value'),String(Math.ceil(battle.hp)));
   setText($('guard-value'),String(Math.ceil(battle.energy)));
   setText($('wave'),`${t('wave')} ${battle.wave} / ${WAVES.length}`);
-  setText($('enemy-name'),target?t(target.kind):t('clear'));
+  setText($('enemy-name'),target?t(target.kind):t(alive?'aimAtCreature':'clear'));
   $('enemy-hp').value = target ? target.hp/CREATURES[target.kind].hp*100 : 0;
   setText($('remaining'),`${t('remaining')} ${alive}`);
+  const reticle = $('reticle');
+  reticle.style.left = aim.x*100+'%';
+  reticle.style.top = aim.y*100+'%';
+  reticle.classList.toggle('locked',!!target);
   $('threat').hidden = !enemyAttacker;
   if (enemyAttacker) {
     const warning = t(enemyAttacker.attack.kind);
@@ -140,7 +159,7 @@ function updateHUD() {
   for (const button of moveButtons) {
     const kind = button.dataset.action;
     const left = battle.cooldown(kind);
-    const tooClose = MOVES[kind].cooldown && target?.distance<MIN_CAST_RANGE;
+    const tooClose = MOVES[kind].cooldown && target && battle.rangeTo(target)<MIN_CAST_RANGE;
     button.setAttribute('aria-disabled',String(!battle.active||left>0||!!tooClose));
     const display = button.querySelector('small');
     if (display) setText(display,left>0?left.toFixed(1):'');
@@ -148,10 +167,13 @@ function updateHUD() {
 }
 
 function setDefense() {
-  const down = new Set(pointers.values());
-  const lean = keys.has('KeyA')||down.has('left') ? -1 :
-    keys.has('KeyD')||down.has('right') ? 1 : tracking?.lean??0;
-  battle.setDefense(keys.has('KeyL')||down.has('guard')||!!tracking?.guard,lean);
+  const down = new Set([...pointers.values(),...[...keys].map(key=>movementKeys[key])]);
+  const x = Number(down.has('right'))-Number(down.has('left'));
+  const depth = Number(down.has('forward'))-Number(down.has('back'));
+  const lateral = down.has('left')||down.has('right');
+  const longitudinal = down.has('forward')||down.has('back');
+  battle.setMovement(lateral?x:tracking?.moveX??0,longitudinal?depth:tracking?.moveDepth??0);
+  battle.setDefense(down.has('guard')||!!tracking?.guard,lateral?x:tracking?.lean??0);
 }
 
 function releaseInputs() {
@@ -163,6 +185,7 @@ function releaseInputs() {
   battle.guardQueued = false;
   battle.dropGuard();
   battle.lean = 0;
+  battle.setMovement(0,0);
 }
 
 function syncPause() {
@@ -191,6 +214,8 @@ function stopMedia(message) {
 
 function enterBattle() {
   started = true;
+  aim = CENTER_AIM;
+  assistedAim = false;
   manualPause = false;
   trackingAt = performance.now();
   videoTime = -1;
@@ -354,11 +379,20 @@ function pauseBattle() {
   if (!manualPause) $('game').focus();
 }
 $('pause').addEventListener('click',pauseBattle);
-$('game').addEventListener('click',() => {
-  if (battle.act('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
+function pointerAim(event) {
+  if (!battle.active) return;
+  const bounds = $('game').getBoundingClientRect();
+  aim = {x:limitAim((event.clientX-bounds.left)/bounds.width),y:limitAim((event.clientY-bounds.top)/bounds.height)};
+  assistedAim = false;
+}
+$('game').addEventListener('pointermove',pointerAim);
+$('game').addEventListener('pointerdown',pointerAim);
+$('game').addEventListener('click',event => {
+  if (event.pointerType==='touch') return;
+  if (actAt('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
 });
 for (const button of moveButtons) {
-  button.addEventListener('click',() => battle.act(button.dataset.action,button.dataset.side));
+  button.addEventListener('click',() => actAt(button.dataset.action,button.dataset.side));
 }
 for (const button of document.querySelectorAll('[data-held]')) {
   button.addEventListener('pointerdown',event => {
@@ -397,14 +431,15 @@ window.addEventListener('keydown',event => {
     return;
   }
   if (!battle.active) return;
-  if (['KeyA','KeyD','KeyL'].includes(event.code)) {
+  if (movementKeys[event.code] || aimKeys.includes(event.code)) {
+    event.preventDefault();
     keys.add(event.code);
     setDefense();
   } else if (keyMoves[event.code]) {
     event.preventDefault();
-    if (!event.repeat) battle.act(...keyMoves[event.code]);
+    if (!event.repeat) actAt(...keyMoves[event.code]);
   } else if (event.code==='KeyF' && !event.repeat) {
-    if (battle.act('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
+    if (actAt('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
   }
 });
 window.addEventListener('keyup',event => {if (keys.delete(event.code)) setDefense();});
@@ -425,9 +460,15 @@ function frame(now) {
     recognizer.reset();
     setDefense();
   }
+  if (battle.active && aimKeys.some(key=>keys.has(key))) {
+    const dx = Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
+    const dy = Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
+    aim = {x:limitAim(aim.x+dx*dt*.76),y:limitAim(aim.y+dy*dt*.76)};
+    assistedAim = false;
+  }
   battle.update(dt);
   sendVideoFrame(now);
-  scene?.render(dt,tracking);
+  scene?.render(dt,tracking,aim,aimTolerance());
   updateHUD();
   requestAnimationFrame(frame);
 }

@@ -41,6 +41,13 @@ try {
   assert.equal(manualPaused.paused,true);
   assert.equal((await state()).time,manualPaused.time);
   await page.locator('#pause').click();
+  await page.evaluate(async()=>{
+    const {battle}=await import(document.querySelector('script[type=module]').src);
+    window.browserCheckBattle=battle;
+  });
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>window.browserCheckBattle.player.depth>.45);
+  await page.keyboard.up('w');
   await capture('battle-desktop');
 
   await page.setViewportSize({width:390,height:844});
@@ -67,6 +74,35 @@ try {
   await capture('battle-mobile');
 
   await page.setViewportSize({width:1366,height:850});
+  await page.evaluate(async()=>{
+    const {battle}=await import(document.querySelector('script[type=module]').src);
+    window.browserCheckBattle=battle;
+    battle.start();
+    battle.spawnWave();
+    battle.enemies.forEach((enemy,index)=>{
+      enemy.x=[-3.6,3.6,0][index];
+      enemy.distance=[7.5,7.5,12][index];
+      enemy.readyAt=enemy.staggerUntil=Infinity;
+    });
+  });
+  await page.mouse.move(345,515);
+  await page.locator('#reticle.locked').waitFor();
+  await page.keyboard.press('1');
+  await page.waitForFunction(()=>window.browserCheckBattle.enemies[0]?.hp===0&&!window.browserCheckBattle.action);
+  await page.mouse.move(1020,515);
+  await page.locator('#reticle.locked').waitFor();
+  await capture('aim-right');
+  await page.keyboard.press('2');
+  await page.waitForFunction(()=>window.browserCheckBattle.enemies[1]?.hp===0&&!window.browserCheckBattle.action);
+  await page.mouse.move(75,210);
+  await page.waitForFunction(()=>!document.querySelector('#reticle').classList.contains('locked'));
+  await page.keyboard.press('3');
+  await page.waitForFunction(()=>document.querySelector('#feedback').textContent==='Missed');
+  assert.equal(await page.evaluate(async()=>{
+    const {battle}=await import(document.querySelector('script[type=module]').src);
+    return battle.enemies[2].hp;
+  }),63);
+
   await page.evaluate(async () => {
     const entry = document.querySelector('script[type=module]').src;
     const {battle} = await import(entry);
@@ -81,10 +117,11 @@ try {
     battle.action = null;
     for (const enemy of battle.enemies) enemy.readyAt = Infinity;
   });
+  await page.mouse.move(683,425);
   await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='Granite Sovereign');
   await capture('final-boss');
   assert.deepEqual(errors,[]);
-  console.log('PASS desktop and mobile play, ranged damage, right kick, pause, locale persistence and final boss rendering');
+  console.log('PASS movement, independent left and right hits, empty-screen miss, mobile kick, pause and final boss rendering');
 } finally {
   await browser.close();
 }

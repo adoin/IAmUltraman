@@ -53,21 +53,25 @@
         <small id="remaining"></small>
       </div>
       <p class="threat" id="threat" hidden></p>
-      <div class="reticle" aria-hidden="true"><i></i></div>
+      <div class="reticle" id="reticle" aria-hidden="true"><i></i></div>
       <p class="feedback" id="feedback" role="status" hidden></p>
       <div class="pose-status" id="pose-status" hidden>
         <span id="pose-label" role="status"></span>
         <progress id="seal-progress" max="1" value="0" hidden></progress>
       </div>
       <div class="combat-controls" aria-label="战斗操作">
+        <div class="move-controls">
+          <button data-held="left"><kbd>A</kbd><span data-copy="moveLeft">左移</span></button>
+          <button data-held="forward"><kbd>W</kbd><span data-copy="moveForward">前进</span></button>
+          <button data-held="back"><kbd>S</kbd><span data-copy="moveBack">后退</span></button>
+          <button data-held="right"><kbd>D</kbd><span data-copy="moveRight">右移</span></button>
+        </div>
         <div class="melee-controls">
-          <button id="dodge-left" data-held="left" aria-label="向左闪避"><kbd>A</kbd><span>←</span></button>
           <button data-action="punch" data-side="left"><kbd>Z</kbd><span data-copy="leftPunch">左拳</span></button>
           <button data-action="punch" data-side="right"><kbd>X</kbd><span data-copy="rightPunch">右拳</span></button>
           <button data-action="kick" data-side="left"><kbd>C</kbd><span data-copy="leftKick">左踢</span></button>
           <button data-action="kick" data-side="right"><kbd>V</kbd><span data-copy="rightKick">右踢</span></button>
           <button data-held="guard"><kbd>L</kbd><span data-copy="guard">护盾</span></button>
-          <button id="dodge-right" data-held="right" aria-label="向右闪避"><kbd>D</kbd><span>→</span></button>
         </div>
         <div class="ranged-controls" aria-label="远程招式">
           <button data-action="pulse"><kbd>1</kbd><span data-copy="pulse">脉冲</span><small></small></button>
@@ -87,6 +91,8 @@
     <dialog id="guide" aria-labelledby="guide-title">
       <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
       <dl class="guide-list">
+        <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">用 WASD 或屏幕方向键走动。体感时，轻轻侧移或向前后挪半步。</dd></div>
+        <div><dt data-copy="aim">瞄准</dt><dd data-copy="aimHelp">用鼠标、方向键或点按战场移动准星。体感时，拳脚的伸出位置和甩手方向决定落点。</dd></div>
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
         <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾，重心小幅侧移可闪避。预警标明必须格挡的攻击。</dd></div>
         <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手靠近胸前，印式亮起后将一手轻甩出去。</dd></div>

@@ -9,6 +9,16 @@ const visible = (point,min=.31) => point && Number.isFinite(point.x) && Number.i
   (point.visibility ?? 1) >= min && (point.presence ?? 1) >= min;
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const average = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2});
+const stick = (delta,deadZone,scale) => Math.sign(delta)*clamp((Math.abs(delta)-deadZone)*scale,0,1);
+
+function landing(kind,point,origin) {
+  const dx = point.x-origin.x;
+  const dy = point.y-origin.y;
+  return {
+    x:clamp(.5-dx*.48,.04,.96),
+    y:clamp((kind==='kick'?.66:.53)+dy*(kind==='kick'?.18:.36),.07,.94),
+  };
+}
 
 function angle(a,b,c) {
   const first = [a.x-b.x,a.y-b.y,a.z-b.z];
@@ -25,6 +35,8 @@ export class GestureRecognizer {
 
   reset() {
     this.center = null;
+    this.shoulderScale = null;
+    this.torsoScale = null;
     this.lastTime = null;
     this.motion = new Map();
     this.sealHold = new PoseHold();
@@ -35,7 +47,8 @@ export class GestureRecognizer {
   }
 
   update(landmarks,time,width=640,height=480) {
-    const out = {action:null,side:null,guard:false,lean:0,seal:null,charge:0,armed:false,tracking:false,legs:false};
+    const out = {action:null,side:null,aim:null,guard:false,lean:0,moveX:0,moveDepth:0,
+      seal:null,charge:0,armed:false,tracking:false,legs:false};
     if (!landmarks || (this.lastTime !== null && (time < this.lastTime || time-this.lastTime > 520))) this.reset();
     this.lastTime = time;
     if (![11,12].every(index => visible(landmarks?.[index]))) {
@@ -51,6 +64,7 @@ export class GestureRecognizer {
       this.reset();
       return out;
     }
+    const torso = points[23] && points[24] ? distance(shoulder,average(points[23],points[24])) : 0;
     const roll = Math.atan2((right.y-left.y)*Math.sign(right.x-left.x||1),Math.abs(right.x-left.x));
     const xBasis = Math.cos(roll), yBasis = Math.sin(roll);
     for (const point of points) {
@@ -62,8 +76,14 @@ export class GestureRecognizer {
     }
 
     this.center ??= shoulder.x;
+    this.shoulderScale ??= scale;
+    if (torso>height*.11) this.torsoScale ??= torso;
     out.tracking = true;
-    out.lean = clamp((this.center-shoulder.x)/scale*2,-1,1);
+    const shift = (this.center-shoulder.x)/scale;
+    out.lean = clamp(shift*2,-1,1);
+    out.moveX = stick(shift,.22,2.55);
+    const approach = torso>height*.11 ? torso/this.torsoScale-1 : scale/this.shoulderScale-1;
+    out.moveDepth = stick(approach,torso>height*.11?.095:.15,4);
     const hips = points[23] && points[24] ? average(points[23],points[24]) : null;
     out.legs = !!hips && LIMBS.some(({leg}) => leg.every(index => points[index]));
     const easy = this.mode === 'forgiving';
@@ -120,6 +140,9 @@ export class GestureRecognizer {
       if (thrown && time-armed.at >= 45) {
         out.action = armed.kind;
         out.side = LIMBS[sideIndex].side;
+        const wrist = sideIndex===0 ? lw : rw;
+        const initial = sideIndex===0 ? armed.left : armed.right;
+        out.aim = landing('cast',wrist,{x:initial.x*.65,y:initial.y});
         this.armed = null;
         this.neutralUntil = time+330;
         this.sealHold.reset();
@@ -175,6 +198,7 @@ export class GestureRecognizer {
         (leg ? end.y < origin.y+2 : Math.abs(end.y-origin.y) < 1.15)) {
       out.action = kind;
       out.side = side;
+      out.aim = landing(kind,end,origin);
       state.ready = null;
       state.locked = true;
     }
