@@ -75,6 +75,7 @@ meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
 .pose-status progress{display:block;width:100%;height:.4rem;margin-top:.3rem;accent-color:#a1edca}
 .combat-controls{position:absolute;bottom:max(.85rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(96%,570px);display:grid;gap:.42rem}
 .move-controls,.melee-controls,.ranged-controls{display:flex;gap:.32rem;justify-content:center}
+.move-controls [aria-pressed="true"]{border-color:var(--mint);background:#274237}
 .combat-controls button{white-space:nowrap;padding:.22rem .42rem;min-height:2.5rem;line-height:1.25;font-size:.79rem}
 .combat-controls button[aria-disabled="true"]{opacity:.54;cursor:default}
 .combat-controls button small{color:#d6efc7;margin-left:.25rem}

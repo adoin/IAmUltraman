@@ -1,4 +1,4 @@
-import {BattleEngine,MOVES,WAVES,minimumCastRange} from './combat.js';
+import {BattleEngine,MOVES,WAVES} from './combat.js';
 import {BattleScene} from './scene.js';
 import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
@@ -16,6 +16,8 @@ const audio = new GameAudio();
 const keys = new Set();
 const pointers = new Map();
 const moveButtons = [...document.querySelectorAll('[data-action]')];
+const laneButtons = [...document.querySelectorAll('[data-lane]')];
+const dodgeButtons = [...document.querySelectorAll('[data-dodge]')];
 const upgradeButtons = [...document.querySelectorAll('[data-upgrade]')];
 const handHold = new UpgradeGestureHold();
 const keyMoves = {
@@ -23,7 +25,8 @@ const keyMoves = {
   Digit1:['pulse'],Digit2:['lance'],Digit3:['burst'],Digit4:['chain'],
   KeyJ:['pulse'],KeyU:['lance'],KeyK:['burst'],KeyO:['chain'],
 };
-const movementKeys = {KeyA:'left',KeyD:'right',KeyW:'forward',KeyS:'back',KeyL:'guard'};
+const laneKeys = {KeyA:-1,KeyS:0,KeyD:1};
+const dodgeKeys = {KeyQ:-1,KeyE:1};
 const aimKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
 let scene;
 let mode = 'keyboard';
@@ -49,6 +52,7 @@ let assistedAim = false;
 let heldChoice = {index:-1,progress:0};
 let pickupNotice = null;
 let training = null;
+let poseLane = null;
 const TRAINING_PREFIX = 'rift-training-v1-';
 
 function aimTolerance() { return assistedAim ? .08 : .012; }
@@ -70,6 +74,7 @@ export const battle = new BattleEngine(event => {
   scene?.event(event);
   const {type,action,outcome,damage,critical,key,item,source} = event;
   if (type==='wave') scene?.syncEnemies();
+  if (type==='dodge-start') audio.play('dodge');
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
   if (['launch','hit','kill','telegraph','cleared'].includes(type)) audio.play(type);
   if (type==='hit') {
@@ -95,13 +100,11 @@ export const battle = new BattleEngine(event => {
     pickupNotice = {key:names[item.kind],suffix:item.kind==='experience'?' +'+item.value:'',until:battle.time+1.05};
   } else if (type==='miss') {
     transient = {key:action.target?'miss':'missAim',until:battle.time+.55};
-  } else if (type==='range-blocked') {
-    transient = {key:'backOff',until:battle.time+.75};
   } else if (type==='wave-clear') {
     transient = {key:'clear',until:battle.time+1.22};
   } else if (type==='interrupt') {
     transient = {key:'interrupt',until:battle.time+.59};
-  } else if (type==='defense' && outcome!=='practice') {
+  } else if (type==='defense' && outcome!=='practice' && outcome!=='protected') {
     transient = {key:outcome,until:battle.time+.68};
     if (outcome==='damage') hitUntil=battle.time+.26;
     audio.play(outcome);
@@ -133,6 +136,8 @@ const pose = new PoseService({
     trackingAt = performance.now();
     const previous = tracking;
     tracking = recognizer.update(data.points,data.time,data.width,data.height);
+    if (tracking.dodge && (!training || TRAINING_STEPS[training.index].id==='dodge')) requestDodge(tracking.dodge);
+    if (!training && tracking.lane!==null && tracking.lane!==poseLane && battle.setLane(tracking.lane)) poseLane = tracking.lane;
     if (tracking.armed && !previous?.armed) audio.play('seal');
     setDefense();
     if (!tracking.action) return;
@@ -220,13 +225,21 @@ function updateHUD() {
   for (const button of moveButtons) {
     const kind = button.dataset.action;
     const left = battle.cooldown(kind);
-    const tooClose = target && battle.rangeTo(target)<minimumCastRange(kind);
     const anotherStep = training && (TRAINING_STEPS[training.index].id!==kind || training.passedAt!==null);
     const cost = MANA_COST[kind]??0;
-    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!tooClose||!!anotherStep||cost>progress.mana));
+    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>progress.mana));
     button.classList.toggle('training-control',!!training&&!anotherStep);
     const display = button.querySelector('small');
     if (display) setText(display,left>0?left.toFixed(1)+'s':cost+' '+t('mana'));
+  }
+  for (const button of laneButtons) {
+    button.setAttribute('aria-pressed',String(Number(button.dataset.lane)===battle.player.lane));
+    button.setAttribute('aria-disabled',String(!!training||!battle.active||battle.dodging));
+  }
+  for (const button of dodgeButtons) {
+    const practicing = training && TRAINING_STEPS[training.index].id==='dodge' && training.passedAt===null;
+    button.classList.toggle('training-control',!!practicing);
+    button.setAttribute('aria-disabled',String(!battle.active||battle.time<battle.dodgeReadyAt||!!training&&!practicing));
   }
 }
 
@@ -266,12 +279,12 @@ function updateTraining() {
   const motion = mode!=='keyboard';
   const hands = tracking?.limbs && Object.values(tracking.limbs).filter(limb=>limb.hand).length;
   const bodyVisible = tracking?.tracking &&
-    (step.id==='kick'?tracking.legs:hands>=(step.id==='punch'?1:2));
+    (step.id==='dodge'?tracking.head:step.id==='kick'?tracking.legs:hands>=(step.id==='punch'?1:2));
   $('training-diagrams').hidden = !motion;
   const key = training.passedAt!==null?'trainPassed':
-    motion&&!bodyVisible?(step.id==='kick'?'trainSeeLegs':'trainSeeArms'):
+    motion&&!bodyVisible?(step.id==='dodge'?'trainSeeHead':step.id==='kick'?'trainSeeLegs':'trainSeeArms'):
       motion&&tracking?.armed&&tracking.seal===step.id?'castReady':
-        training.tryCurrent?'trainFocus':motion?(step.id==='guard'?'trainSteady':'trainWaiting'):'trainLocked';
+        training.tryCurrent?'trainFocus':motion?(step.id==='guard'?'trainSteady':step.id==='dodge'?'trainDodgeWait':'trainWaiting'):'trainLocked';
   setText($('training-hint'),motion?t(step.hint):t(step.id==='guard'?'trainHoldKey':'trainPressKey')+' '+step.keys);
   setText($('training-state'),t(key));
   setText($('training-release-label'),t(step.id==='guard'?'trainHold':'trainRelease'));
@@ -329,32 +342,25 @@ function updateUpgrade() {
 }
 
 function setDefense() {
-  const down = new Set([...pointers.values(),...[...keys].map(key=>movementKeys[key])]);
-  const x = Number(down.has('right'))-Number(down.has('left'));
-  const depth = Number(down.has('forward'))-Number(down.has('back'));
-  const lateral = down.has('left')||down.has('right');
-  const longitudinal = down.has('forward')||down.has('back');
-  if (training) {
-    battle.setDefense(TRAINING_STEPS[training.index].id==='guard' &&
-      (down.has('guard')||!!tracking?.guard),0);
-    return;
-  }
-  const holdingAttack = tracking?.action || tracking?.seal || battle.action?.prepared;
-  battle.setMovement(lateral?x:holdingAttack?0:tracking?.moveX??0,longitudinal?depth:holdingAttack?0:tracking?.moveDepth??0);
-  const lean = lateral ? x : holdingAttack ? battle.lean : tracking?.lean??0;
-  battle.setDefense(down.has('guard')||!!tracking?.guard,lean);
+  const guard = keys.has('KeyL')||pointers.size>0||!!tracking?.guard;
+  battle.setDefense(guard && (!training||TRAINING_STEPS[training.index].id==='guard'));
+}
+
+function requestDodge(direction) {
+  if (training && (TRAINING_STEPS[training.index].id!=='dodge'||training.passedAt!==null)) return;
+  if (battle.dodge(direction)) passTrainingStep('dodge');
 }
 
 function releaseInputs() {
   keys.clear();
   pointers.clear();
   tracking = null;
+  poseLane = null;
   recognizer.reset();
   battle.guardHeld = false;
   battle.guardQueued = false;
   battle.dropGuard();
-  battle.lean = 0;
-  battle.setMovement(0,0);
+  battle.dodgeDirection = 0;
 }
 
 function syncPause() {
@@ -585,6 +591,12 @@ $('game').addEventListener('click',event => {
 for (const button of moveButtons) {
   button.addEventListener('click',() => actAt(button.dataset.action,button.dataset.side));
 }
+for (const button of laneButtons) {
+  button.addEventListener('click',()=>battle.setLane(Number(button.dataset.lane)));
+}
+for (const button of dodgeButtons) {
+  button.addEventListener('click',()=>requestDodge(Number(button.dataset.dodge)));
+}
 for (const button of document.querySelectorAll('[data-held]')) {
   button.addEventListener('pointerdown',event => {
     if (!battle.active) return;
@@ -628,7 +640,13 @@ window.addEventListener('keydown',event => {
     return;
   }
   if (!battle.active) return;
-  if (movementKeys[event.code] || aimKeys.includes(event.code)) {
+  if (Object.hasOwn(laneKeys,event.code)) {
+    event.preventDefault();
+    if (!event.repeat) battle.setLane(laneKeys[event.code]);
+  } else if (Object.hasOwn(dodgeKeys,event.code)) {
+    event.preventDefault();
+    if (!event.repeat) requestDodge(dodgeKeys[event.code]);
+  } else if (event.code==='KeyL' || aimKeys.includes(event.code)) {
     event.preventDefault();
     keys.add(event.code);
     setDefense();

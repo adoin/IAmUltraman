@@ -9,9 +9,6 @@ const visible = (point,min=.31) => point && Number.isFinite(point.x) && Number.i
   (point.visibility ?? 1) >= min && (point.presence ?? 1) >= min;
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
 const average = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2});
-const stick = (delta,deadZone,scale) => Math.sign(delta)*clamp((Math.abs(delta)-deadZone)*scale,0,1);
-const sharedShift = (first,second) => Math.sign(first)===Math.sign(second) ?
-  Math.sign(first)*Math.min(Math.abs(first),Math.abs(second)) : 0;
 const limbVector = (origin,end) => origin&&end ? {
   x:origin.x-end.x,y:end.y-origin.y,depth:origin.z-end.z,
 } : null;
@@ -39,10 +36,12 @@ export class GestureRecognizer {
   }
 
   reset() {
-    this.center = null;
-    this.hipCenter = null;
-    this.shoulderScale = null;
-    this.torsoScale = null;
+    this.lane = 0;
+    this.laneCandidate = 0;
+    this.laneHold = new PoseHold();
+    this.headCenter = null;
+    this.headScreen = null;
+    this.headArmed = true;
     this.lastTime = null;
     this.motion = new Map();
     this.sealHold = new PoseHold();
@@ -50,13 +49,10 @@ export class GestureRecognizer {
     this.seal = null;
     this.armed = null;
     this.neutralUntil = 0;
-    this.walkUntil = 0;
-    this.walkNeedsNeutral = false;
-    this.walkAxes = [{direction:0,hold:new PoseHold()},{direction:0,hold:new PoseHold()}];
   }
 
   update(landmarks,time,width=640,height=480) {
-    const out = {action:null,side:null,aim:null,guard:false,lean:0,moveX:0,moveDepth:0,
+    const out = {action:null,side:null,aim:null,guard:false,lane:null,dodge:0,head:false,
       seal:null,charge:0,armed:false,tracking:false,legs:false,limbs:null};
     if (!landmarks || (this.lastTime !== null && (time < this.lastTime || time-this.lastTime > 520))) this.reset();
     this.lastTime = time;
@@ -74,7 +70,9 @@ export class GestureRecognizer {
       return out;
     }
     const pelvis = points[23] && points[24] ? average(points[23],points[24]) : null;
-    const torso = pelvis ? distance(shoulder,pelvis) : 0;
+    const bodyX = pelvis ? pelvis.x*.65+shoulder.x*.35 : shoulder.x;
+    const noseScreen = points[0]?.x/width;
+    out.lane = this.updateLane(.5-bodyX/width,time);
     const roll = Math.atan2((right.y-left.y)*Math.sign(right.x-left.x||1),Math.abs(right.x-left.x));
     const xBasis = Math.cos(roll), yBasis = Math.sin(roll);
     for (const point of points) {
@@ -85,17 +83,13 @@ export class GestureRecognizer {
       point.z = (point.z-shoulder.z)/scale;
     }
 
-    this.center ??= shoulder.x;
-    this.shoulderScale ??= scale;
-    if (pelvis) this.hipCenter ??= pelvis.x;
-    if (torso>height*.11) this.torsoScale ??= torso;
     out.tracking = true;
-    const shift = (this.center-shoulder.x)/scale;
-    const hipShift = pelvis ? (this.hipCenter-pelvis.x)/scale : 0;
-    out.lean = stick(shift-hipShift,pelvis?.16:.23,2.2);
     const hips = points[23] && points[24] ? average(points[23],points[24]) : null;
     out.legs = !!hips && LIMBS.some(({leg}) => leg.every(index => points[index]));
     const easy = this.mode === 'forgiving';
+    const nose = points[0];
+    out.head = !!nose && nose.y<=-.16 && nose.y>=-1.9 && Math.abs(nose.x)<=1.15;
+    if (out.head) out.dodge = this.updateHead(nose,noseScreen,easy);
     const arms = LIMBS.map(({arm}) => arm.map(index => points[index]));
     const bothArms = arms.every(limb => limb.every(Boolean));
     if (bothArms) this.checkHands(arms,time,easy,out);
@@ -117,28 +111,33 @@ export class GestureRecognizer {
       hand:limbVector(points[arm[0]],points[arm[2]]),
       foot:limbVector(points[leg[0]],points[leg[2]]),
     }]));
-    if (out.action || out.seal || out.guard) {
-      this.walkUntil = time+260;
-      this.walkNeedsNeutral = true;
-    }
-    const stepX = pelvis ? stick(sharedShift(shift,hipShift),.22,2.55) : 0;
-    const approach = this.torsoScale && torso>height*.11 ?
-      sharedShift(scale/this.shoulderScale-1,torso/this.torsoScale-1) : 0;
-    const stepDepth = stick(approach,.10,4.4);
-    if (this.walkNeedsNeutral && !stepX && !stepDepth && time>=this.walkUntil) this.walkNeedsNeutral = false;
-    out.moveX = this.walk(0,stepX,time);
-    out.moveDepth = this.walk(1,stepDepth,time);
     return out;
   }
 
-  walk(axis,value,time) {
-    const motion = this.walkAxes[axis];
-    const direction = this.walkNeedsNeutral || time<this.walkUntil ? 0 : Math.sign(value);
-    if (direction!==motion.direction) {
-      motion.direction = direction;
-      motion.hold.reset();
+  updateLane(offset,time) {
+    const candidate = offset>.13 ? 1 : offset<-.13 ? -1 :
+      Math.abs(offset)<.085 ? 0 : this.lane;
+    if (candidate!==this.laneCandidate) {
+      this.laneCandidate = candidate;
+      this.laneHold.reset();
     }
-    return direction && motion.hold.update(true,time)>=220 ? value : 0;
+    if (candidate!==this.lane && this.laneHold.update(true,time)<130) return null;
+    this.lane = candidate;
+    return this.lane;
+  }
+
+  updateHead(nose,screenX,easy) {
+    this.headCenter ??= nose.x;
+    const offset = this.headCenter-nose.x;
+    if (Math.abs(offset)<.12) {
+      this.headArmed = true;
+      this.headScreen = screenX;
+    }
+    if (!this.headArmed || Math.abs(offset)<(easy?.25:.32)) return 0;
+    const screenOffset = this.headScreen-screenX;
+    if (Math.abs(screenOffset)<.025 || Math.sign(screenOffset)!==Math.sign(offset)) return 0;
+    this.headArmed = false;
+    return Math.sign(offset);
   }
 
   checkHands(arms,time,easy,out) {

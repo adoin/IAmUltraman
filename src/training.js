@@ -2,6 +2,7 @@ export const TRAINING_STEPS = [
   {id:'punch',title:'trainPunch',hint:'trainPunchHint',keys:'Z / X',distance:3.2},
   {id:'kick',title:'trainKick',hint:'trainKickHint',keys:'C / V',distance:3.7},
   {id:'guard',title:'defense',hint:'trainGuardHint',keys:'L',distance:4.5},
+  {id:'dodge',title:'trainDodge',hint:'trainDodgeHint',keys:'Q / E',distance:4.5},
   {id:'pulse',title:'pulse',hint:'trainPulseHint',keys:'1',distance:7},
   {id:'lance',title:'lance',hint:'trainLanceHint',keys:'2',distance:7},
   {id:'burst',title:'burst',hint:'trainBurstHint',keys:'3',distance:7},
@@ -31,6 +32,7 @@ export function drawTrainingPose(canvas,kind,release) {
   const muted = '#869c94';
   let focus = [];
   let forward = null;
+  let head = [48,15];
   if (kind==='punch') {
     pose.elbows=[[26,44],[68,48]];
     pose.wrists=release?[[18,32],[63,50]]:[[38,37],[63,50]];
@@ -43,6 +45,11 @@ export function drawTrainingPose(canvas,kind,release) {
     pose.ankles=release?[[17,65],[62,95]]:[[38,73],[62,95]];
     focus=['leg0'];
     if (release) forward=pose.ankles[0];
+  } else if (kind==='dodge') {
+    if (release) {
+      head=[36,15];
+      forward=head;
+    }
   } else if (kind==='guard') {
     if (release) {
       pose.elbows=[[26,47],[70,47]];
@@ -78,7 +85,7 @@ export function drawTrainingPose(canvas,kind,release) {
     ctx.arc(x,y,radius,0,Math.PI*2);
     ctx.fill();
   }
-  circle([48,15],7,muted);
+  circle(head,7,kind==='dodge'&&release?accent:muted);
   line([pose.shoulders[0],pose.shoulders[1],pose.hips[1],pose.hips[0],pose.shoulders[0]],muted,3);
   line([[48,24],[48,57]],muted,3);
   for(let i=0;i<2;i++){

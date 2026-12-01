@@ -6,7 +6,7 @@ const point = (x,y,z=0) => ({x,y,z,visibility:.9,presence:.9});
 function neutral() {
   const body = Array.from({length:33},()=>point(0,0));
   const parts = {
-    11:[.38,.28],12:[.62,.28],13:[.31,.43],14:[.69,.43],15:[.29,.59],16:[.71,.59],
+    0:[.50,.18],11:[.38,.28],12:[.62,.28],13:[.31,.43],14:[.69,.43],15:[.29,.59],16:[.71,.59],
     23:[.42,.56],24:[.58,.56],25:[.42,.74],26:[.58,.74],27:[.42,.94],28:[.58,.94],
   };
   for (const [index,xyz] of Object.entries(parts)) body[index]=point(...xyz);
@@ -25,7 +25,7 @@ test('small mirrored punch and kick motions return their correct side without a 
     assert.equal(punched.action,'punch');
     assert.equal(punched.side,side);
     assert.ok(punched.limbs[side].hand.depth>.2);
-    assert.equal(punched.moveX,0);
+    assert.equal(punched.lane,0);
     assert.ok(left ? punched.aim.x>.5 : punched.aim.x<.5);
     assert.equal(punch.update(bent,220).action,null);
 
@@ -39,7 +39,7 @@ test('small mirrored punch and kick motions return their correct side without a 
     assert.equal(out.action,'kick');
     assert.equal(out.side,side);
     assert.ok(out.limbs[side].foot.depth>.3);
-    assert.equal(out.moveDepth,0);
+    assert.equal(out.lane,0);
     assert.ok(out.aim.y>punched.aim.y);
     assert.equal(kick.update(raised,220).action,null);
   }
@@ -89,39 +89,43 @@ test('partial frames restrict only the unavailable limbs and losing the subject 
   assert.equal(gestures.update(body,400).action,null);
 });
 
-test('small calibrated torso translations drive both movement axes and recenter clears them',() => {
-  const recognizer = new GestureRecognizer();
-  const initial = recognizer.update(neutral(),100);
-  assert.equal(initial.moveX,0);
-  assert.equal(initial.moveDepth,0);
-  const closer = neutral().map(({x,y,...rest})=>point(.62+(x-.5)*1.25,.45+(y-.45)*1.25,rest.z));
-  const shifted = recognizer.update(closer,175);
-  assert.equal(shifted.moveX,0);
-  assert.equal(shifted.moveDepth,0);
-  const walking = recognizer.update(closer,405);
-  assert.ok(walking.moveX<-.2 && walking.moveDepth>.4);
-  assert.ok(Math.abs(walking.lean)<.01);
-  recognizer.reset();
-  const recentered = recognizer.update(closer,475);
-  assert.equal(recentered.moveX,0);
-  assert.equal(recentered.moveDepth,0);
+test('body framing picks mirrored lanes with dwell, and scale does not create depth movement',()=>{
+  const recognizer=new GestureRecognizer();
+  assert.equal(recognizer.update(neutral(),100).lane,0);
+  const left=neutral().map(({x,y,z})=>point(x+.17,y,z));
+  assert.equal(recognizer.update(left,175).lane,null);
+  const shifted=recognizer.update(left,335);
+  assert.equal(shifted.lane,-1);
+  assert.equal(shifted.dodge,0);
+  const closer=neutral().map(({x,y,z})=>point(.5+(x-.5)*1.2,.4+(y-.4)*1.2,z));
+  recognizer.update(closer,400);
+  const center=recognizer.update(closer,560);
+  assert.equal(center.lane,0);
+  assert.equal(center.dodge,0);
+  assert.equal('moveDepth' in center,false);
 });
 
-test('leaning over planted hips and holding a seal never start a walk',()=>{
-  const recognizer = new GestureRecognizer();
-  recognizer.update(neutral(),100);
-  const upper = neutral();
-  for(const index of [11,12,13,14,15,16]) upper[index].x+=.12;
-  recognizer.update(upper,175);
-  const stance = recognizer.update(upper,420);
-  assert.equal(stance.moveX,0);
-  assert.equal(stance.moveDepth,0);
-  assert.ok(Math.abs(stance.lean)>.15);
-  const sealed = neutral().map(({x,y,z})=>point(x+.13,y,z));
-  sealed[15]=point(.60,.36,-.04);
-  sealed[16]=point(.65,.36,-.04);
-  recognizer.update(sealed,500);
-  const held = recognizer.update(sealed,755);
-  assert.equal(held.armed,true);
-  assert.equal(held.moveX,0);
+test('head movement triggers only a single dodge without changing lane',()=>{
+  const recognizer=new GestureRecognizer();
+  const body=neutral().map(({x,y,z})=>point(x-.17,y,z));
+  recognizer.update(body,100);
+  assert.equal(recognizer.update(body,260).lane,1);
+  body[0].x-=.075;
+  const dodge=recognizer.update(body,320);
+  assert.equal(dodge.dodge,1);
+  assert.equal(dodge.lane,1);
+  assert.equal(recognizer.update(body,450).dodge,0);
+  body[0].x+=.075;
+  recognizer.update(body,520);
+  body[0].x+=.075;
+  assert.equal(recognizer.update(body,580).dodge,-1);
+  assert.equal(recognizer.update(body,740).lane,1);
+});
+
+test('shifting shoulders under a still head does not trigger a dodge',()=>{
+  const recognizer=new GestureRecognizer();
+  const body=neutral();
+  recognizer.update(body,100);
+  for(const index of [11,12,13,14,15,16]) body[index].x+=.08;
+  assert.equal(recognizer.update(body,170).dodge,0);
 });

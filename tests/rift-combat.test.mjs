@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {ARENA,BattleEngine,CREATURES,MOVES,WAVES} from '../src/combat.js';
+import {ARENA,BattleEngine,CREATURES,DODGE,MOVES,WAVES} from '../src/combat.js';
 import {chooseScreenTarget} from '../src/targeting.js';
 
 function battleOf() {
@@ -45,36 +45,36 @@ test('long-range seal launches before impact and rejected casts preserve other c
   assert.equal(battle.act('lance'),false);
 });
 
-test('close range reserves seals until a kick opens distance without consuming cooldown',() => {
-  const {battle,events} = battleOf();
-  const target = battle.target;
-  target.distance = 2.9;
-  target.readyAt = Infinity;
-  assert.equal(battle.act('pulse'),false);
-  assert.equal(battle.cooldown('pulse'),0);
-  assert.equal(events.at(-1).type,'range-blocked');
-  battle.act('kick','left');
-  step(battle,.63);
-  assert.equal(battle.act('pulse','right',true),true);
+test('all seals can hit nearby foes from the edge lane',() => {
+  for (const kind of ['pulse','lance','burst','chain']) {
+    const {battle} = battleOf();
+    battle.setLane(-1);
+    const target=battle.target;
+    target.x=battle.player.x;
+    target.distance=ARENA.clearance;
+    target.readyAt=target.staggerUntil=Infinity;
+    assert.equal(battle.act(kind,'right',true,{target}),true);
+    step(battle,.8);
+    assert.equal(target.hp,target.maxHp-MOVES[kind].damage);
+    assert.equal(battle.player.lane,-1);
+  }
 });
 
-test('movement changes melee distance, is bounded, and is frozen with combat',() => {
+test('three lanes are discrete and dodge returns to the same lane',() => {
   const {battle} = battleOf();
-  const enemy = battle.target;
-  enemy.readyAt = enemy.staggerUntil = Infinity;
-  assert.ok(battle.rangeTo(enemy)>MOVES.kick.reach);
-  battle.setMovement(0,1);
-  step(battle,1.3);
-  assert.ok(battle.rangeTo(enemy)<MOVES.kick.reach);
-  step(battle,3);
-  assert.ok(battle.player.depth<=enemy.distance-1.55+1e-8);
-  battle.setMovement(1,-1);
-  step(battle,7);
-  assert.deepEqual(battle.player,{x:ARENA.halfWidth,depth:ARENA.nearDepth});
+  assert.equal(battle.setLane(-1),true);
+  assert.equal(battle.setLane(2),false);
+  assert.equal(battle.dodge(1),true);
+  step(battle,DODGE.duration/2);
+  assert.ok(battle.eyeX>battle.player.x+.5);
+  assert.equal(battle.setLane(1),false);
+  assert.deepEqual(battle.player,{lane:-1,x:-ARENA.laneSpacing});
+  step(battle,DODGE.duration/2+.03);
+  assert.equal(battle.eyeX,-ARENA.laneSpacing);
+  assert.equal(battle.dodge(-1),false);
   battle.paused = true;
-  battle.setMovement(-1,1);
-  step(battle,1);
-  assert.deepEqual(battle.player,{x:ARENA.halfWidth,depth:ARENA.nearDepth});
+  assert.equal(battle.setLane(0),false);
+  assert.deepEqual(battle.player,{lane:-1,x:-ARENA.laneSpacing});
 });
 
 test('chosen screen targets stay locked and an empty landing cannot hit a different creature',() => {
@@ -165,7 +165,6 @@ test('early pack arrives in groups and a close Burst Seal damages the cluster',(
     enemy.x=index===1?1:0;
     enemy.readyAt=enemy.staggerUntil=Infinity;
   });
-  assert.equal(battle.act('pulse','right',true,{target:first}),false);
   assert.equal(battle.act('burst','right',true,{target:first}),true);
   step(battle,.7);
   assert.equal(first.hp,0);
@@ -177,6 +176,7 @@ test('standard waves two and three allow missed attacks and slow counterplay',()
   const battle=new BattleEngine(()=>{}, {random:()=>.9});
   battle.start();
   battle.spawnWave();
+  battle.setLane(-1);
   battle.hp=66;
   let next=.6, count=0;
   for (let tick=0;tick<1800 && battle.status==='playing' && battle.wave<4;tick++) {
@@ -198,21 +198,40 @@ test('standard waves two and three allow missed attacks and slow counterplay',()
 test('mundane threats dodge, surge needs guard, and open menus freeze combat time',() => {
   const {battle} = battleOf();
   const enemy = battle.target;
-  battle.resolveAttack(enemy,{kind:'heavy',aim:0});
-  assert.ok(battle.hp<100);
-  battle.setDefense(false,1);
   const before = battle.hp;
-  battle.resolveAttack(enemy,{kind:'shot',aim:-.8});
+  assert.equal(battle.dodge(-1),true);
+  battle.resolveAttack(enemy,{kind:'shot',aim:0,lane:0});
   assert.equal(battle.hp,before);
   assert.equal(battle.stats.dodged,1);
-  battle.setDefense(true,1);
-  battle.resolveAttack(enemy,{kind:'surge',aim:-.8});
+  battle.setDefense(true);
+  battle.resolveAttack(enemy,{kind:'surge',aim:0,lane:0});
   assert.equal(battle.stats.blocked,1);
   assert.equal(battle.hp,before);
   battle.paused = true;
   step(battle,8);
   assert.equal(battle.time,0);
   assert.equal(battle.act('pulse'),false);
+});
+
+test('a close pack leaves space and getting hit leaves time to counter',()=>{
+  const {battle,events}=battleOf();
+  battle.spawnWave();
+  const enemy=battle.enemies[0];
+  enemy.distance=ARENA.clearance+.1;
+  enemy.x=0;
+  enemy.attack={kind:'lunge',phase:'travel',age:0,travel:.28,aim:0,lane:0};
+  step(battle,.34);
+  assert.equal(enemy.distance,ARENA.clearance);
+  assert.ok(battle.hp<100);
+  const afterHit=battle.hp;
+  assert.ok(battle.threatReadyAt>=battle.hurtUntil);
+  battle.resolveAttack(battle.enemies[1],{kind:'shot',aim:0,lane:0});
+  assert.equal(battle.hp,afterHit);
+  assert.equal(events.at(-1).outcome,'protected');
+  assert.equal(battle.act('burst','right',true,{target:enemy}),true);
+  step(battle,.7);
+  assert.equal(enemy.hp,0);
+  assert.equal(battle.hp,afterHit);
 });
 
 test('all configured waves can clear and replay resets score',() => {
@@ -231,18 +250,17 @@ test('all configured waves can clear and replay resets score',() => {
 test('alternating melee, seals and defense clears a complete high-pressure run',() => {
   const {battle} = battleOf();
   battle.difficulty = 'intense';
-  let lastSide = 1;
   let meleeCount = 0;
   while (battle.status==='playing' && battle.time < 230) {
     if (battle.progression.draft) battle.progression.choose(0);
     const threat = battle.enemies.find(enemy => enemy.attack)?.attack;
     if (threat?.kind==='surge') {
-      battle.setDefense(true,lastSide);
+      battle.setDefense(true);
     } else if (threat) {
-      lastSide = threat.aim > 0 ? -1 : 1;
-      battle.setDefense(false,lastSide);
+      battle.setDefense(false);
+      if (threat.phase==='travel' && threat.age>=threat.travel*.35) battle.dodge(1);
     } else {
-      battle.setDefense(false,0);
+      battle.setDefense(false);
       const target = battle.target;
       if (target && !battle.action) {
         if (target.distance < 3.35) {

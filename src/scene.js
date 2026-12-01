@@ -285,7 +285,7 @@ export class BattleScene {
     const elapsed = time-(enemy.deadAt ?? time);
     root.scale.setScalar(CREATURES[enemy.kind].height*(this.battle.training?.8:1));
     root.position.set(enemy.x,enemy.hp ? 0 : -Math.min(.47,elapsed*.49),worldZ(enemy.distance));
-    const angle = Math.atan2(this.battle.eyeX-enemy.x,enemy.distance-this.battle.player.depth);
+    const angle = Math.atan2(this.battle.player.x-enemy.x,enemy.distance);
     root.rotation.y = angle;
     root.visible = enemy.hp > 0 || elapsed<.85;
     shadow.position.set(root.position.x,.026,root.position.z);
@@ -338,7 +338,7 @@ export class BattleScene {
       if (bounds.left>1 || bounds.right<0 || bounds.top>1 || bounds.bottom<0) continue;
       const contact = this.hitRay.ray.intersectBox(box,v());
       const depth = this.camera.position.distanceTo(contact??center);
-      if (tolerance>.05 && CREATURES[enemy.kind].height<1.7 && depth<5) bounds.top -= .075;
+      if (CREATURES[enemy.kind].height<1.7 && depth<4.8) bounds.top -= .10;
       candidates.push({enemy,bounds,box,center,contact,depth});
     }
     const match = chooseScreenTarget(point,candidates,tolerance);
@@ -367,13 +367,13 @@ export class BattleScene {
     } else if (type==='launch') {
       const move = MOVES[action.kind];
       const sign = action.side==='left'?-1:1;
-      this.projectile(v(this.battle.eyeX+sign*.4,1.55,worldZ(this.battle.player.depth)-1.34),
+      this.projectile(v(this.battle.eyeX+sign*.4,1.55,ARENA.eyeOrigin-1.34),
         this.impactPoint(action),move.color,move.impact-move.release,action.kind);
       this.kickback = .034;
     } else if (type==='enemy-launch' && attack.kind==='shot') {
       const creature = CREATURES[enemy.kind];
       this.projectile(v(enemy.x,creature.height*.62,worldZ(enemy.distance)),
-        v(attack.aim,1.48,worldZ(attack.aimDepth)+.1),creature.color,attack.travel,'enemy');
+        v(attack.aim,1.48,ARENA.eyeOrigin+.1),creature.color,attack.travel,'enemy');
     } else if (type==='enemy-launch' && attack.kind==='surge') {
       this.ring(v(enemy.x,.06,worldZ(enemy.distance)),0xff8f71,attack.travel,this.battle.rangeTo(enemy)+1);
     } else if (type==='hit') {
@@ -389,7 +389,7 @@ export class BattleScene {
     } else if (type==='defense' && event.outcome==='damage') {
       this.kickback = .10;
     } else if (type==='defense' && event.outcome==='ward-block') {
-      this.ring(v(this.battle.eyeX,.08,worldZ(this.battle.player.depth)),DROP_COLORS.ward,.4,2);
+      this.ring(v(this.battle.eyeX,.08,ARENA.eyeOrigin),DROP_COLORS.ward,.4,2);
     }
   }
 
@@ -440,7 +440,7 @@ export class BattleScene {
     trail.rotation.x = Math.PI*.39;
     this.effects.push({root,age:0,life:item.life,update:(ratio,dt)=>{
       const flight = Math.max(0,(ratio-.36)/.64)**1.6;
-      const end = v(this.battle.eyeX,1.36,worldZ(this.battle.player.depth)-.52);
+      const end = v(this.battle.eyeX,1.36,ARENA.eyeOrigin-.52);
       root.position.lerpVectors(origin,end,flight);
       root.position.y += Math.sin(ratio*Math.PI)*.9;
       root.rotateY(dt*9);
@@ -485,20 +485,24 @@ export class BattleScene {
     }
     this.effects = this.effects.filter(effect => effect.age < effect.life);
     this.kickback *= Math.exp(-advanceEffects*12);
-    const {player,movement} = this.battle;
-    const pace = Math.min(1,Math.hypot(movement.x,movement.depth));
-    this.camera.position.x = this.battle.eyeX;
-    this.camera.position.z = worldZ(player.depth);
-    const bob = motionView||this.reducedMotion.matches ? 0 :
-      Math.sin(this.clock*11)*pace*.037+this.kickback*Math.sin(this.clock*65);
-    this.camera.position.y = 1.83+bob;
+    const {player,dodging,dodgeOffset} = this.battle;
+    const comfort = this.reducedMotion.matches;
+    this.cameraLaneX ??= player.x;
+    if (!dodging) {
+      this.cameraLaneX = comfort ? player.x :
+        THREE.MathUtils.lerp(this.cameraLaneX,player.x,1-Math.exp(-dt*16));
+    }
+    this.camera.position.x = this.cameraLaneX+dodgeOffset*(comfort?.44:1);
+    this.camera.position.z = ARENA.eyeOrigin;
+    const bob = motionView||comfort ? 0 : this.kickback*Math.sin(this.clock*65);
+    this.camera.position.y = 1.68+bob;
     const nearest = this.battle.target;
     const distance = nearest ? this.battle.rangeTo(nearest) : Infinity;
     const height = nearest ? CREATURES[nearest.kind].height : 2;
     const nearSmall = height<1.7 ? THREE.MathUtils.clamp((6-distance)/3.4,0,1) : 0;
     const focus = motionView ? .62 : distance<5 && height>4 ? 2.25 : 1.71-nearSmall*1.58;
     this.focusY = THREE.MathUtils.lerp(this.focusY??1.71,focus,1-Math.exp(-dt*3.2));
-    this.camera.lookAt(player.x+this.battle.lean*.39,this.focusY,worldZ(player.depth)-8.6);
+    this.camera.lookAt(this.camera.position.x,this.focusY,ARENA.eyeOrigin-8.6);
     this.selection = this.battle.status==='playing' ?
       (this.battle.training ? nearest : this.aimAt(point,tolerance).target) : null;
     this.focusRing.visible = !!this.selection;

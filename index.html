@@ -29,7 +29,7 @@
       <div class="landing-body">
         <p class="kicker" data-copy="location">北闸 · 封锁区</p>
         <h1 id="welcome-title" data-copy="title">裂域回响</h1>
-        <p class="lead" data-copy="lead">守住封锁线。近身用拳脚破敌，拉开距离后结印甩出能量。</p>
+        <p class="lead" data-copy="lead">守住封锁线。用拳脚破敌，结印甩出能量。</p>
         <div class="entry-buttons">
           <button class="primary" id="start-keyboard" data-copy="keyboard" disabled>按键出战</button>
           <button id="start-camera" data-copy="camera" disabled>开启体感</button>
@@ -66,10 +66,11 @@
       </div>
       <div class="combat-controls" aria-label="战斗操作">
         <div class="move-controls">
-          <button data-held="left"><kbd>A</kbd><span data-copy="moveLeft">左移</span></button>
-          <button data-held="forward"><kbd>W</kbd><span data-copy="moveForward">前进</span></button>
-          <button data-held="back"><kbd>S</kbd><span data-copy="moveBack">后退</span></button>
-          <button data-held="right"><kbd>D</kbd><span data-copy="moveRight">右移</span></button>
+          <button data-dodge="-1"><kbd>Q</kbd><span data-copy="dodgeLeft">左闪</span></button>
+          <button data-lane="-1" aria-pressed="false"><kbd>A</kbd><span data-copy="moveLeft">左路</span></button>
+          <button data-lane="0" aria-pressed="true"><kbd>S</kbd><span data-copy="moveMiddle">中路</span></button>
+          <button data-lane="1" aria-pressed="false"><kbd>D</kbd><span data-copy="moveRight">右路</span></button>
+          <button data-dodge="1"><kbd>E</kbd><span data-copy="dodgeRight">右闪</span></button>
         </div>
         <div class="melee-controls">
           <button data-action="punch" data-side="left"><kbd>Z</kbd><span data-copy="leftPunch">左拳</span></button>
@@ -130,10 +131,10 @@
     <dialog id="guide" aria-labelledby="guide-title">
       <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
       <dl class="guide-list">
-        <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">用 WASD 或屏幕方向键走动。体感时，让肩和髋一起小幅移动，保持片刻。出招后先回稳，再移动。</dd></div>
+        <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">用 A、S、D 或屏幕按钮选左、中、右路。体感时，身体在画面中的横向位置决定路线。</dd></div>
         <div><dt data-copy="aim">瞄准</dt><dd data-copy="aimHelp">用鼠标、方向键或点按战场移动准星。体感时，拳脚的伸出位置和甩手方向决定落点。</dd></div>
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
-        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾，重心小幅侧移可闪避。预警标明必须格挡的攻击。</dd></div>
+        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾。身体稳住，头轻摆可短暂闪避，再回到原路线。震荡需要格挡。</dd></div>
         <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落会自动飞来。12 秒无伤掉一枚可挡一次伤害的护符，远程招式消耗可自动恢复的蓝量。</dd></div>
         <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手靠近胸前，印式亮起后将一手轻甩出去。</dd></div>
         <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>

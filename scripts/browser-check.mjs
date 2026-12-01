@@ -29,11 +29,11 @@ try {
   await capture('training-desktop');
   await page.keyboard.press('2');
   await page.getByText('先练当前这一步。').waitFor();
-  for(const [step,key] of [['punch','z'],['kick','v'],['guard','l'],['pulse','1'],['lance','2'],['burst','3'],['chain','4']]){
+  for(const [step,key] of [['punch','z'],['kick','v'],['guard','l'],['dodge','q'],['pulse','1'],['lance','2'],['burst','3'],['chain','4']]){
     await page.locator(`#training-card[data-step="${step}"]`).waitFor();
     if(step==='guard'){
       await page.keyboard.down(key);
-      await page.locator('#training-card[data-step="pulse"]').waitFor();
+      await page.locator('#training-card[data-step="dodge"]').waitFor();
       await page.keyboard.up(key);
     } else await page.keyboard.press(key);
   }
@@ -59,9 +59,15 @@ try {
     const {battle}=await import(document.querySelector('script[type=module]').src);
     window.browserCheckBattle=battle;
   });
-  await page.keyboard.down('w');
-  await page.waitForFunction(()=>window.browserCheckBattle.player.depth>.45);
-  await page.keyboard.up('w');
+  await page.keyboard.press('a');
+  await page.waitForFunction(()=>window.browserCheckBattle.player.lane===-1);
+  await page.keyboard.press('e');
+  await page.waitForFunction(()=>window.browserCheckBattle.dodging);
+  await page.keyboard.press('d');
+  await page.waitForFunction(()=>!window.browserCheckBattle.dodging);
+  assert.equal(await page.evaluate(()=>window.browserCheckBattle.player.lane),-1);
+  await page.keyboard.press('s');
+  await page.waitForFunction(()=>window.browserCheckBattle.player.lane===0);
   await capture('battle-desktop');
 
   await page.setViewportSize({width:390,height:844});
@@ -144,15 +150,22 @@ try {
   await page.evaluate(()=>{
     const battle=window.browserCheckBattle;
     battle.action=null;
+    battle.cooldowns.pulse=0;
     battle.cooldowns.burst=0;
     battle.enemies[2].x=0;
     battle.enemies[2].distance=2.8;
   });
   await page.mouse.move(683,560);
   await page.locator('#reticle.locked').waitFor();
+  assert.equal(await page.locator('[data-action=pulse]').getAttribute('aria-disabled'),'false');
+  await page.keyboard.press('1');
+  await page.waitForFunction(()=>window.browserCheckBattle.enemies[2].hp<window.browserCheckBattle.enemies[2].maxHp
+    && !window.browserCheckBattle.action);
   assert.equal(await page.locator('[data-action=burst]').getAttribute('aria-disabled'),'false');
-  await page.keyboard.press('3');
-  await page.waitForFunction(()=>window.browserCheckBattle.enemies[2].hp===0);
+  if(await page.evaluate(()=>window.browserCheckBattle.enemies[2].hp>0)){
+    await page.keyboard.press('3');
+    await page.waitForFunction(()=>window.browserCheckBattle.enemies[2].hp===0);
+  }
   await capture('close-burst');
 
   await page.evaluate(async () => {
@@ -173,13 +186,13 @@ try {
   await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='Granite Sovereign');
   await capture('final-boss');
   assert.deepEqual(errors,[]);
-  console.log('PASS movement, directional hits, empty-screen miss, desktop/mobile upgrade, timeout and final boss rendering');
+  console.log('PASS lane controls, dodge lock, close-range casting, directional hits and desktop/mobile flow');
 
   const motion=await browser.newPage({viewport:{width:390,height:844},permissions:['camera']});
   motion.on('pageerror',error=>errors.push(String(error)));
   await motion.addInitScript(()=>{
     const points=Array.from({length:33},()=>({x:0,y:0,z:0,visibility:.9,presence:.9}));
-    const joints={11:[.38,.28],12:[.62,.28],13:[.31,.43],14:[.69,.43],15:[.29,.59],16:[.71,.59],
+    const joints={0:[.50,.18],11:[.38,.28],12:[.62,.28],13:[.31,.43],14:[.69,.43],15:[.29,.59],16:[.71,.59],
       23:[.42,.56],24:[.58,.56],25:[.42,.74],26:[.58,.74],27:[.42,.94],28:[.58,.94]};
     for(const [index,[x,y]] of Object.entries(joints)) Object.assign(points[index],{x,y});
     window.motionFixture=points;
@@ -235,13 +248,20 @@ try {
   });
   await motion.waitForFunction(previous=>window.motionFrames>=previous+3,frame);
   await motion.evaluate(()=>{
-    for(const index of [11,12,13,14,15,16]) window.motionFixture[index].x+=.10;
+    for(const index of [0,11,12,13,14,15,16]) window.motionFixture[index].x+=.10;
     Object.assign(window.motionFixture[15],{x:.40,y:.46,z:-.10});
   });
   await motion.waitForFunction(()=>window.motionBattle.stats.hits===1);
-  assert.deepEqual(await motion.evaluate(()=>window.motionBattle.player),{x:0,depth:0});
+  assert.deepEqual(await motion.evaluate(()=>window.motionBattle.player),{lane:0,x:0});
+  await motion.evaluate(()=>{for(const point of window.motionFixture)point.x+=.17;});
+  await motion.waitForFunction(()=>window.motionBattle.player.lane===-1);
+  await motion.evaluate(()=>{window.motionFixture[0].x-=.08;});
+  await motion.waitForFunction(()=>window.motionBattle.dodging);
+  assert.equal(await motion.evaluate(()=>window.motionBattle.player.lane),-1);
+  await motion.waitForFunction(()=>!window.motionBattle.dodging);
+  assert.equal(await motion.evaluate(()=>window.motionBattle.player.lane),-1);
   assert.deepEqual(errors,[]);
-  console.log('PASS camera practice advances from an observed punch, skips to combat, and hits without walking');
+  console.log('PASS camera practice, punch, body lane selection and head dodge returning to the same lane');
 } finally {
   await browser.close();
 }
