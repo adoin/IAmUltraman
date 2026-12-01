@@ -5,7 +5,7 @@ import {chooseScreenTarget} from '../src/targeting.js';
 
 function battleOf() {
   const events = [];
-  const battle = new BattleEngine(event => events.push(event));
+  const battle = new BattleEngine(event => events.push(event),{endless:false,random:()=>.7});
   battle.start();
   return {battle,events};
 }
@@ -160,7 +160,8 @@ test('alternating melee, seals and defense clears a complete high-pressure run',
   battle.difficulty = 'intense';
   let lastSide = 1;
   let meleeCount = 0;
-  while (battle.active && battle.time < 230) {
+  while (battle.status==='playing' && battle.time < 230) {
+    if (battle.progression.draft) battle.progression.choose(0);
     const threat = battle.enemies.find(enemy => enemy.attack)?.attack;
     if (threat?.kind==='surge') {
       battle.setDefense(true,lastSide);

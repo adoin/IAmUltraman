@@ -1,3 +1,5 @@
+import {MANA_COST,Progression,WARD_INTERVAL} from './progression.js';
+
 export const CREATURES = {
   'cinder-walker':{hp:126,speed:1.55,reach:3.1,height:3.4,color:0xff9854,attacks:['heavy','shot']},
   'glass-skitter':{hp:44,speed:2.9,reach:2.5,height:1.22,color:0x72dffd,attacks:['lunge']},
@@ -39,14 +41,17 @@ const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
 const melee = kind => kind === 'punch' || kind === 'kick';
 
 export class BattleEngine {
-  constructor(onEvent = () => {}) {
+  constructor(onEvent = () => {},{endless=true,random=Math.random}={}) {
     this.onEvent = onEvent;
+    this.endless = endless;
+    this.random = random;
     this.difficulty = 'forgiving';
     this.practice = false;
     this.reset();
   }
 
   reset() {
+    this.progression = new Progression(this.onEvent,this.random);
     this.time = 0;
     this.wave = 0;
     this.hp = 100;
@@ -75,7 +80,8 @@ export class BattleEngine {
   }
 
   spawnWave() {
-    const composition = WAVES[this.wave];
+    const cycle = this.endless ? Math.floor(this.wave/WAVES.length) : 0;
+    const composition = WAVES[this.endless ? this.wave%WAVES.length : this.wave];
     if (!composition) {
       this.finish('cleared');
       return;
@@ -83,12 +89,13 @@ export class BattleEngine {
     this.wave++;
     this.breakUntil = null;
     this.threatReadyAt = this.time + .9;
-    this.enemies = composition.map(([kind,lane,offset],index) => ({
-      id:`${this.wave}-${index}`,kind,lane,
-      x:clamp(this.player.x+lane,-ARENA.halfWidth,ARENA.halfWidth),
-      distance:this.player.depth+offset,hp:CREATURES[kind].hp,
-      attack:null,pattern:0,readyAt:this.time+.8+index*.7,staggerUntil:0,deadAt:null,
-    }));
+    this.enemies = composition.map(([kind,lane,offset],index) => {
+      const maxHp = Math.round(CREATURES[kind].hp*(1+cycle*.16));
+      return {id:`${this.wave}-${index}`,kind,lane,
+        x:clamp(this.player.x+lane,-ARENA.halfWidth,ARENA.halfWidth),
+        distance:this.player.depth+offset,hp:maxHp,maxHp,burn:null,
+        attack:null,pattern:0,readyAt:this.time+.8+index*.7,staggerUntil:0,deadAt:null};
+    });
     this.onEvent({type:'wave',wave:this.wave});
   }
 
@@ -99,7 +106,7 @@ export class BattleEngine {
   }
 
   get active() {
-    return this.status === 'playing' && !this.paused;
+    return this.status === 'playing' && !this.paused && !this.progression.draft;
   }
 
   get target() {
@@ -158,9 +165,15 @@ export class BattleEngine {
       this.onEvent({type:'range-blocked'});
       return false;
     }
+    const cost = MANA_COST[kind]??0;
+    if (cost>this.progression.mana) {
+      this.onEvent({type:'mana-short'});
+      return false;
+    }
+    this.progression.mana -= cost;
     this.dropGuard();
     const windup = move.cooldown && !prepared ? .24 : 0;
-    this.cooldowns[kind] = this.time + (move.cooldown ?? 0);
+    this.cooldowns[kind] = this.time+(move.cooldown??0)/(1+this.progression.ranks.tempo*.12);
     this.action = {kind,side,target,point,contact,age:0,windup,hit:false,released:false};
     this.onEvent({type:'action',action:this.action});
     return true;
@@ -179,8 +192,14 @@ export class BattleEngine {
       const primary = enemy === target;
       if (!primary && (!move.radius || this.rangeTo(enemy) > move.reach ||
         Math.hypot(enemy.x-target.x,enemy.distance-target.distance) > move.radius)) continue;
-      const damage = primary ? move.damage : Math.round(move.damage*.65);
+      const ranks = this.progression.ranks;
+      const critical = ranks.precision>0 && this.random()<this.progression.critChance;
+      const damage = Math.round(move.damage*(primary?1:.65)*(1+ranks.force*.12)*
+        (critical?1.7+ranks.precision*.08:1));
       enemy.hp = Math.max(0,enemy.hp-damage);
+      if (ranks.ember && enemy.hp) {
+        enemy.burn = {until:this.time+3,at:enemy.burn?.at??this.time+.5,damage:ranks.ember*2};
+      }
       enemy.staggerUntil = this.time + (move.stagger ?? .4);
       if (kind === 'kick') {
         const length = this.rangeTo(enemy) || 1;
@@ -193,22 +212,44 @@ export class BattleEngine {
         this.onEvent({type:'interrupt',enemy});
       }
       this.stats.hits++;
-      this.onEvent({type:'hit',action,enemy,damage});
-      if (enemy.hp === 0) {
-        enemy.deadAt = this.time;
-        enemy.attack = null;
-        this.stats.kills++;
-        this.onEvent({type:'kill',enemy});
-      }
+      this.onEvent({type:'hit',action,enemy,damage,critical});
+      if (!enemy.hp) this.kill(enemy);
     }
   }
 
+  kill(enemy) {
+    enemy.deadAt = this.time;
+    enemy.attack = enemy.burn = null;
+    this.stats.kills++;
+    this.onEvent({type:'kill',enemy});
+    this.progression.kill(enemy,this.time);
+  }
+
+  updateBurn(enemy) {
+    const burn = enemy.burn;
+    if (!burn || this.time<burn.at) return;
+    if (burn.at>burn.until) {
+      enemy.burn = null;
+      return;
+    }
+    burn.at += .5;
+    enemy.hp = Math.max(0,enemy.hp-burn.damage);
+    this.onEvent({type:'burn',enemy});
+    if (!enemy.hp) this.kill(enemy);
+  }
+
   update(dt) {
-    if (!this.active || !(dt > 0)) return;
+    if (this.status!=='playing' || this.paused || !(dt>0)) return;
+    const progress = this.progression;
+    if (progress.draft) {
+      progress.tickDraft(dt);
+      return;
+    }
     this.time += dt;
     this.movePlayer(dt);
-    const rate = this.guard ? -19 : 15;
-    this.energy = clamp(this.energy+rate*dt,0,100);
+    progress.mana = Math.min(progress.maxMana,progress.mana+progress.regen*dt);
+    const rate = this.guard ? -19 : 15+progress.ranks.aegis*1.5;
+    this.energy = clamp(this.energy+rate*dt,0,progress.maxShield);
     if (this.energy < 12) this.dropGuard();
 
     if (this.action) {
@@ -230,17 +271,24 @@ export class BattleEngine {
       }
     }
 
+    for (const enemy of this.enemies) if (enemy.hp>0) this.updateBurn(enemy);
     const alive = this.enemies.filter(enemy => enemy.hp>0);
+    if (alive.length && this.time>=progress.wardAt) {
+      progress.wardAt = this.time+WARD_INTERVAL;
+      progress.drop('ward',this.time,this.eyeX,this.player.depth+3);
+    }
     for (const enemy of alive) {
       this.updateEnemy(enemy,dt,alive.length>1);
       if (this.status !== 'playing') return;
     }
+    progress.collect(this.time,amount=>{this.hp=Math.min(100,this.hp+amount);});
+    if (progress.draft) return;
 
     if (this.breakUntil !== null) {
       if (this.time >= this.breakUntil) this.spawnWave();
     } else if (!this.target) {
       this.hp = Math.min(100,this.hp+14);
-      this.energy = Math.min(100,this.energy+32);
+      this.energy = Math.min(progress.maxShield,this.energy+32);
       this.breakUntil = this.time + 1.25;
       this.onEvent({type:'wave-clear',wave:this.wave});
     }
@@ -299,7 +347,12 @@ export class BattleEngine {
       this.stats.blocked++;
       this.energy -= 12;
       outcome = 'block';
+    } else if (!this.practice && this.progression.barrier>0) {
+      this.progression.barrier--;
+      this.stats.blocked++;
+      outcome = 'ward-block';
     } else if (!this.practice) {
+      this.progression.wardAt = this.time+WARD_INTERVAL;
       this.hp = Math.max(0,this.hp-Math.round(spec.damage*(this.difficulty === 'intense' ? 1.2 : 1)));
     } else {
       outcome = 'practice';

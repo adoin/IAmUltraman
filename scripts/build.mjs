@@ -9,6 +9,7 @@ await cp('node_modules/three/examples/jsm/utils/BufferGeometryUtils.js','public/
 await cp('node_modules/three/examples/jsm/utils/SkeletonUtils.js','public/vendor/three/addons/utils/SkeletonUtils.js');
 await cp('node_modules/three/LICENSE','public/vendor/three/LICENSE');
 await stat('public/models/pose_landmarker_lite.task');
+await stat('public/models/gesture_recognizer.task');
 await rm('dist',{recursive:true,force:true});
 await mkdir('dist',{recursive:true});
 for (const file of ['index.html','style.css','src']) await cp(file,`dist/${file}`,{recursive:true});

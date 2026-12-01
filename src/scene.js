@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,CREATURES,MOVES,isMelee} from './combat.js';
 import {chooseScreenTarget} from './targeting.js';
+import {DROP_COLORS} from './progression.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const random = i => ((Math.sin(i*78.233)*43758.5453)%1+1)%1;
@@ -354,8 +355,12 @@ export class BattleScene {
   }
 
   event(event) {
-    const {action,enemy,attack,type} = event;
-    if (type==='launch') {
+    const {action,enemy,attack,type,item} = event;
+    if (type==='drop') {
+      this.dropEffect(item);
+    } else if (type==='burn') {
+      this.spark(v(enemy.x,CREATURES[enemy.kind].height*.47,worldZ(enemy.distance)+.15),0xff7941,6);
+    } else if (type==='launch') {
       const move = MOVES[action.kind];
       const sign = action.side==='left'?-1:1;
       this.projectile(v(this.battle.eyeX+sign*.4,1.55,worldZ(this.battle.player.depth)-1.34),
@@ -369,7 +374,8 @@ export class BattleScene {
       this.ring(v(enemy.x,.06,worldZ(enemy.distance)),0xff8f71,attack.travel,this.battle.rangeTo(enemy)+1);
     } else if (type==='hit') {
       this.spark(enemy===action.target ? this.impactPoint(action) :
-        v(enemy.x,CREATURES[enemy.kind].height*.52,worldZ(enemy.distance)+.1),MOVES[action.kind].color??0xffc292);
+        v(enemy.x,CREATURES[enemy.kind].height*.52,worldZ(enemy.distance)+.1),
+      event.critical ? 0xffd247 : MOVES[action.kind].color??0xffc292,event.critical?24:19);
       if (action.kind==='burst') this.ring(v(enemy.x,.05,1.6-enemy.distance),0xffa86a,.41,3.8);
       if (action.kind==='chain' && enemy!==action.target) {
         this.projectile(v(action.target.x,1.2,1.6-action.target.distance),
@@ -378,6 +384,8 @@ export class BattleScene {
       this.kickback = action.kind==='kick'?.09:.055;
     } else if (type==='defense' && event.outcome==='damage') {
       this.kickback = .10;
+    } else if (type==='defense' && event.outcome==='ward-block') {
+      this.ring(v(this.battle.eyeX,.08,worldZ(this.battle.player.depth)),DROP_COLORS.ward,.4,2);
     }
   }
 
@@ -399,14 +407,14 @@ export class BattleScene {
     }});
   }
 
-  spark(position,color) {
+  spark(position,color,count=19) {
     const root = new THREE.Group();
     root.position.copy(position);
     this.scene.add(root);
     const dirs = [];
     const material = lightMaterial(color);
     const geometry = new THREE.OctahedronGeometry(.073);
-    for (let i=0;i<19;i++) {
+    for (let i=0;i<count;i++) {
       const direction = v(random(i+4)-.5,random(i+28)-.24,random(i+57)-.48).normalize().multiplyScalar(1.3+random(i+11)*1.5);
       dirs.push(direction);
       this.mesh(geometry,material,root);
@@ -415,6 +423,25 @@ export class BattleScene {
       part.position.copy(dirs[i]).multiplyScalar(ratio);
       part.scale.setScalar((1-ratio)*1.2+.06);
     })});
+  }
+
+  dropEffect(item) {
+    const color = DROP_COLORS[item.kind];
+    const origin = v(item.x,.55,worldZ(item.depth));
+    const root = new THREE.Group();
+    this.scene.add(root);
+    root.position.copy(origin);
+    this.mesh(new THREE.OctahedronGeometry(item.kind==='experience'?.19:.23),lightMaterial(color),root);
+    const trail = this.mesh(new THREE.TorusGeometry(.34,.016,6,20),lightMaterial(color),root);
+    trail.rotation.x = Math.PI*.39;
+    this.effects.push({root,age:0,life:item.life,update:(ratio,dt)=>{
+      const flight = Math.max(0,(ratio-.36)/.64)**1.6;
+      const end = v(this.battle.eyeX,1.36,worldZ(this.battle.player.depth)-.52);
+      root.position.lerpVectors(origin,end,flight);
+      root.position.y += Math.sin(ratio*Math.PI)*.9;
+      root.rotateY(dt*9);
+      root.scale.setScalar(1-flight*.64);
+    }});
   }
 
   ring(position,color,life,range) {
@@ -437,7 +464,7 @@ export class BattleScene {
       this.demo.mixer.update(dt);
     }
     for (const enemy of this.battle.enemies) this.animateEnemy(enemy,activeDt);
-    const advanceEffects = this.battle.paused ? 0 : dt;
+    const advanceEffects = this.battle.paused || this.battle.progression.draft ? 0 : dt;
     for (const effect of this.effects) {
       effect.age += advanceEffects;
       const ratio = Math.min(1,effect.age/effect.life);

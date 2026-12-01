@@ -1,11 +1,11 @@
 self.exports = {};
 importScripts('../public/vendor/vision_bundle.js');
-const { FilesetResolver, PoseLandmarker } = self.exports;
-let model,delegate='GPU';
+const { FilesetResolver, PoseLandmarker, GestureRecognizer } = self.exports;
+let model,hands,vision,delegate='GPU';
 self.onmessage=async({data})=>{
   if(data.type==='init'){
     try{
-      const vision=await FilesetResolver.forVisionTasks(new URL('../public/vendor/wasm/',self.location.href).href);
+      vision=await FilesetResolver.forVisionTasks(new URL('../public/vendor/wasm/',self.location.href).href);
       const options={baseOptions:{modelAssetPath:new URL('../public/models/pose_landmarker_lite.task',self.location.href).href,delegate:'GPU'},runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45,minTrackingConfidence:.45};
       try{model=await PoseLandmarker.createFromOptions(vision,options);}catch{options.baseOptions.delegate='CPU';model=await PoseLandmarker.createFromOptions(vision,options);}
       delegate=options.baseOptions.delegate;
@@ -22,7 +22,26 @@ self.onmessage=async({data})=>{
       self.postMessage({type:'ready',delegate});
     }catch(error){self.postMessage({type:'error',message:'姿态模型加载失败，请刷新重试，或先用按键游玩。',detail:String(error)});}
   }
+  if(data.type==='prepare-hands'){
+    try{
+      hands=await GestureRecognizer.createFromOptions(vision,{
+        baseOptions:{modelAssetPath:new URL('../public/models/gesture_recognizer.task',self.location.href).href,delegate:'CPU'},
+        runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,
+        cannedGesturesClassifierOptions:{scoreThreshold:.65,maxResults:1},
+      });
+      self.postMessage({type:'hands-ready'});
+    }catch(error){self.postMessage({type:'hands-error',detail:String(error)});}
+  }
   if(data.type==='frame'&&model){
+    if(data.draftId!==undefined){
+      let gesture=null;
+      try{
+        gesture=hands?.recognizeForVideo(data.bitmap,data.time).gestures[0]?.[0]?.categoryName??null;
+      }catch{/* Keep the existing body tracker and manual choices available. */}
+      finally{data.bitmap.close();}
+      self.postMessage({type:'result',epoch:data.epoch,draftId:data.draftId,time:data.time,gesture});
+      return;
+    }
     try{const start=performance.now();const result=model.detectForVideo(data.bitmap,data.time);const ms=performance.now()-start;
       // Software WebGL can be much slower than the CPU on machines without usable graphics acceleration.
       if(delegate==='GPU'&&ms>300){try{await model.setOptions({baseOptions:{delegate:'CPU'}});delegate='CPU';}catch{/* Keep the working GPU graph if fallback is unavailable. */}}

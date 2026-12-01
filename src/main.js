@@ -1,10 +1,12 @@
-import {BattleEngine,CREATURES,MIN_CAST_RANGE,MOVES,WAVES} from './combat.js';
+import {BattleEngine,MIN_CAST_RANGE,MOVES,WAVES} from './combat.js';
 import {BattleScene} from './scene.js';
 import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
 import {GameAudio} from './game-audio.js';
 import {initLanguageUI,t} from './i18n.js';
 import {CENTER_AIM,limitAim} from './targeting.js';
+import {DRAFT_TIME,MANA_COST} from './progression.js';
+import {UpgradeGestureHold} from './upgrade-gestures.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -13,6 +15,8 @@ const audio = new GameAudio();
 const keys = new Set();
 const pointers = new Map();
 const moveButtons = [...document.querySelectorAll('[data-action]')];
+const upgradeButtons = [...document.querySelectorAll('[data-upgrade]')];
+const handHold = new UpgradeGestureHold();
 const keyMoves = {
   KeyZ:['punch','left'], KeyX:['punch','right'], KeyC:['kick','left'], KeyV:['kick','right'],
   Digit1:['pulse'],Digit2:['lance'],Digit3:['burst'],Digit4:['chain'],
@@ -41,6 +45,8 @@ let firstFrame;
 let loadPending = null;
 let aim = CENTER_AIM;
 let assistedAim = false;
+let heldChoice = {index:-1,progress:0};
+let pickupNotice = null;
 
 function aimTolerance() { return assistedAim ? .08 : .012; }
 
@@ -51,12 +57,27 @@ function actAt(kind,side,prepared=false,point=aim) {
 
 export const battle = new BattleEngine(event => {
   scene?.event(event);
-  const {type,action,outcome,damage} = event;
+  const {type,action,outcome,damage,critical,key,item,source} = event;
   if (type==='wave') scene?.syncEnemies();
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
   if (['launch','hit','kill','telegraph','cleared'].includes(type)) audio.play(type);
   if (type==='hit') {
-    transient = {raw:'−'+damage,until:battle.time+.45};
+    if (critical) audio.play('critical');
+    transient = critical ? {key:'critical',suffix:' −'+damage,until:battle.time+.7} :
+      {raw:'−'+damage,until:battle.time+.45};
+  } else if (type==='mana-short') {
+    transient = {key:'manaShort',until:battle.time+.65};
+  } else if (type==='upgrade-open') {
+    releaseInputs();
+    handHold.reset();
+    heldChoice = {index:-1,progress:0};
+  } else if (type==='upgrade') {
+    audio.play('upgrade');
+    transient = {key:source==='timeout'?'upgradeTimeout':'upgradeChosen',detail:key,until:battle.time+1.7};
+  } else if (type==='pickup') {
+    audio.play('pickup');
+    const names = {experience:'pickupExperience',ward:'pickupWard',flow:'pickupFlow',mana:'pickupMana',repair:'pickupRepair'};
+    pickupNotice = {key:names[item.kind],suffix:item.kind==='experience'?' +'+item.value:'',until:battle.time+1.05};
   } else if (type==='miss') {
     transient = {key:action.target?'miss':'missAim',until:battle.time+.55};
   } else if (type==='range-blocked') {
@@ -86,7 +107,14 @@ const pose = new PoseService({
     stopMedia('cameraLost');
   },
   onResult(data) {
-    if (data.epoch!==epoch || !battle.active || mode==='keyboard') return;
+    if (data.epoch!==epoch || mode==='keyboard') return;
+    if (data.draftId!==undefined) {
+      if (battle.progression.draft?.id!==data.draftId || battle.paused) return;
+      heldChoice = handHold.update(data.gesture,data.time);
+      if (heldChoice.progress===1) battle.progression.choose(heldChoice.index,'gesture');
+      return;
+    }
+    if (!battle.active) return;
     trackingAt = performance.now();
     const previous = tracking;
     tracking = recognizer.update(data.points,data.time,data.width,data.height);
@@ -112,13 +140,14 @@ function setStatus(next) {
 }
 function updateResult() {
   setText($('result-title'),t(battle.status));
-  setText($('result-stats'),`${t('kills')} ${battle.stats.kills}　 ${t('blocked')} ${battle.stats.blocked}　 ${t('dodged')} ${battle.stats.dodged}`);
+  setText($('result-stats'),`${t('wave')} ${battle.wave}　 ${t('level')} ${battle.progression.level}　 ${t('kills')} ${battle.stats.kills}`);
 }
 function showPreview() {
   $('preview').hidden = mode==='keyboard' || !started || !$('show-preview').checked;
 }
 
 function updateHUD() {
+  updateUpgrade();
   setText($('load-status'),t(status));
   if (!$('results').hidden) updateResult();
   setText($('pause'),t(manualPause?'resume':'pause'));
@@ -126,13 +155,23 @@ function updateHUD() {
   const target = scene?.selection;
   const enemyAttacker = battle.enemies.find(enemy => enemy.attack);
   const alive = battle.enemies.filter(enemy => enemy.hp>0).length;
+  const progress = battle.progression;
   $('hp').value = battle.hp;
+  $('guard').max = progress.maxShield;
   $('guard').value = battle.energy;
+  $('mana').max = progress.maxMana;
+  $('mana').value = progress.mana;
+  $('xp').max = progress.goal;
+  $('xp').value = progress.experience;
   setText($('hp-value'),String(Math.ceil(battle.hp)));
-  setText($('guard-value'),String(Math.ceil(battle.energy)));
-  setText($('wave'),`${t('wave')} ${battle.wave} / ${WAVES.length}`);
+  setText($('guard-value'),Math.ceil(battle.energy)+(progress.barrier?' ◇'+progress.barrier:''));
+  setText($('mana-value'),String(Math.floor(progress.mana)));
+  setText($('level-label'),t('level')+' '+progress.level);
+  setText($('xp-value'),progress.experience+' / '+progress.goal);
+  setText($('wave'),battle.wave>WAVES.length ? `${t('endless')} · ${t('wave')} ${battle.wave}` :
+    `${t('wave')} ${battle.wave} / ${WAVES.length}`);
   setText($('enemy-name'),target?t(target.kind):t(alive?'aimAtCreature':'clear'));
-  $('enemy-hp').value = target ? target.hp/CREATURES[target.kind].hp*100 : 0;
+  $('enemy-hp').value = target ? target.hp/target.maxHp*100 : 0;
   setText($('remaining'),`${t('remaining')} ${alive}`);
   const reticle = $('reticle');
   reticle.style.left = aim.x*100+'%';
@@ -144,7 +183,10 @@ function updateHUD() {
     setText($('threat'),alive>1 ? t(enemyAttacker.kind)+' · '+warning : warning);
   }
   $('feedback').hidden = !transient || transient.until<=battle.time;
-  if (!$('feedback').hidden) setText($('feedback'),transient.raw??t(transient.key));
+  if (!$('feedback').hidden) setText($('feedback'),transient.raw??
+    t(transient.key)+(transient.detail?' · '+t(transient.detail):transient.suffix??''));
+  $('pickup-feed').hidden = !pickupNotice || pickupNotice.until<=battle.time;
+  if (!$('pickup-feed').hidden) setText($('pickup-feed'),t(pickupNotice.key)+pickupNotice.suffix);
   $('hit-veil').hidden = hitUntil<=battle.time;
   $('pose-status').hidden = mode==='keyboard' && !tracking;
   if (!$('pose-status').hidden) {
@@ -160,9 +202,42 @@ function updateHUD() {
     const kind = button.dataset.action;
     const left = battle.cooldown(kind);
     const tooClose = MOVES[kind].cooldown && target && battle.rangeTo(target)<MIN_CAST_RANGE;
-    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!tooClose));
+    const cost = MANA_COST[kind]??0;
+    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!tooClose||cost>progress.mana));
     const display = button.querySelector('small');
-    if (display) setText(display,left>0?left.toFixed(1):'');
+    if (display) setText(display,left>0?left.toFixed(1)+'s':cost+' '+t('mana'));
+  }
+}
+
+function updateUpgrade() {
+  const dialog = $('upgrade-dialog');
+  const draft = battle.status==='playing' && battle.progression.draft;
+  if (!draft) {
+    if (dialog.open) {
+      dialog.close();
+      if (battle.active) $('game').focus();
+    }
+    return;
+  }
+  const {remaining,options} = draft;
+  setText($('upgrade-title'),t('upgradeTitle')+' · '+t('level')+' '+draft.id);
+  setText($('upgrade-clock'),Math.ceil(remaining)+'s');
+  $('upgrade-timer').max = DRAFT_TIME;
+  $('upgrade-timer').value = remaining;
+  for (const [index,button] of upgradeButtons.entries()) {
+    const key = options[index];
+    const rank = battle.progression.ranks[key]+1;
+    setText(button.querySelector('strong'),t(key)+' '+rank);
+    setText(button.querySelector('small'),t(key+'Help'));
+    button.dataset.gesture = String(heldChoice.index===index);
+  }
+  setText($('upgrade-input'),t(mode==='keyboard'||pose.hands==='error'?'upgradeKeys':
+    pose.hands==='ready'?'upgradeGesture':'upgradeLoading'));
+  $('upgrade-hold').hidden = heldChoice.index<0;
+  $('upgrade-hold').value = heldChoice.progress;
+  if (!dialog.open) {
+    dialog.showModal();
+    $('upgrade-title').focus();
   }
 }
 
@@ -189,7 +264,7 @@ function releaseInputs() {
 }
 
 function syncPause() {
-  battle.paused = manualPause || [...document.querySelectorAll('dialog')].some(dialog=>dialog.open);
+  battle.paused = manualPause || $('guide').open || $('settings').open;
   if (battle.paused) releaseInputs();
   updateHUD();
 }
@@ -220,6 +295,7 @@ function enterBattle() {
   trackingAt = performance.now();
   videoTime = -1;
   transient = null;
+  pickupNotice = null;
   hitUntil = 0;
   $('landing').hidden = true;
   $('results').hidden = true;
@@ -260,6 +336,7 @@ async function playWithMedia(source,file) {
     await Promise.all([pose.preload(),video.play()]);
     if (session!==epoch) return;
     mode = source;
+    pose.prepareHands();
     if ($('settings').open) $('settings').close();
     enterBattle();
   } catch {
@@ -279,7 +356,9 @@ async function playWithMedia(source,file) {
 }
 
 async function sendVideoFrame(now) {
-  if (mode==='keyboard' || !battle.active || !pose.ready || pose.busy ||
+  const draftId = battle.progression.draft?.id;
+  const canTrack = battle.active || (draftId!==undefined && !battle.paused && pose.hands==='ready');
+  if (mode==='keyboard' || !canTrack || !pose.ready || pose.busy ||
     now-lastFrame<55 || video.readyState<2 || video.currentTime===videoTime) return;
   const session = epoch;
   videoTime = video.currentTime;
@@ -290,7 +369,8 @@ async function sendVideoFrame(now) {
       resizeWidth:Math.max(1,Math.round(video.videoWidth*scale)),
       resizeHeight:Math.max(1,Math.round(video.videoHeight*scale)),
     });
-    if (session===epoch && battle.active) pose.sendFrame(bitmap,now,session);
+    if (session===epoch && !battle.paused && battle.status==='playing' &&
+        draftId===battle.progression.draft?.id) pose.sendFrame(bitmap,now,session,draftId);
     else bitmap.close();
   } catch {
     if (session===epoch) stopMedia('cameraLost');
@@ -379,6 +459,10 @@ function pauseBattle() {
   if (!manualPause) $('game').focus();
 }
 $('pause').addEventListener('click',pauseBattle);
+$('upgrade-dialog').addEventListener('cancel',event=>event.preventDefault());
+for (const button of upgradeButtons) {
+  button.addEventListener('click',()=>battle.progression.choose(Number(button.dataset.upgrade)));
+}
 function pointerAim(event) {
   if (!battle.active) return;
   const bounds = $('game').getBoundingClientRect();
@@ -423,6 +507,12 @@ for (const button of document.querySelectorAll('[data-held]')) {
 }
 
 window.addEventListener('keydown',event => {
+  if (battle.progression.draft && !event.altKey && !event.ctrlKey && !event.metaKey &&
+      ['Digit1','Digit2','Digit3'].includes(event.code)) {
+    event.preventDefault();
+    if (!event.repeat) battle.progression.choose(Number(event.code.at(-1))-1);
+    return;
+  }
   if (event.altKey || event.ctrlKey || event.metaKey || $('settings').open || $('guide').open ||
     ['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)) return;
   if ((event.code==='Escape'||event.code==='KeyP') && !event.repeat && battle.status==='playing') {
@@ -445,6 +535,7 @@ window.addEventListener('keydown',event => {
 window.addEventListener('keyup',event => {if (keys.delete(event.code)) setDefense();});
 window.addEventListener('blur',releaseInputs);
 document.addEventListener('visibilitychange',() => {
+  firstFrame = undefined;
   if (document.hidden && battle.active) {
     manualPause = true;
     syncPause();
@@ -453,7 +544,8 @@ document.addEventListener('visibilitychange',() => {
 window.addEventListener('pagehide',() => {stopMedia();pose.dispose();});
 
 function frame(now) {
-  const dt = firstFrame===undefined ? 0 : Math.min(.08,(now-firstFrame)/1000);
+  const elapsed = firstFrame===undefined ? 0 : (now-firstFrame)/1000;
+  const dt = Math.min(.08,elapsed);
   firstFrame = now;
   if (tracking && now-trackingAt>480) {
     tracking = null;
@@ -466,7 +558,7 @@ function frame(now) {
     aim = {x:limitAim(aim.x+dx*dt*.76),y:limitAim(aim.y+dy*dt*.76)};
     assistedAim = false;
   }
-  battle.update(dt);
+  battle.update(battle.progression.draft?elapsed:dt);
   sendVideoFrame(now);
   scene?.render(dt,tracking,aim,aimTolerance());
   updateHUD();

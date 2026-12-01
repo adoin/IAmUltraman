@@ -51,6 +51,10 @@ meter::-webkit-meter-optimum-value{background:#9eeac0;border-radius:2px}
 meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
 #guard::-webkit-meter-optimum-value{background:#8ad5e6}
 #guard::-moz-meter-bar{background:#8ad5e6}
+#mana::-webkit-meter-optimum-value{background:#77a9ff}
+#mana::-moz-meter-bar{background:#77a9ff}
+#xp::-webkit-meter-optimum-value{background:#c78bfd}
+#xp::-moz-meter-bar{background:#c78bfd}
 #enemy-hp::-webkit-meter-optimum-value{background:#ffc49d}
 #enemy-hp::-moz-meter-bar{background:#ffc49d}
 .enemy{position:absolute;top:83px;left:50%;transform:translateX(-50%);text-align:center;width:min(31vw,290px);line-height:1.28}
@@ -66,6 +70,7 @@ meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
 .reticle.locked{color:var(--mint);border-color:currentColor;box-shadow:0 0 0 2px #24392e99}
 .reticle.locked i{background:currentColor}
 .feedback{position:absolute;top:56%;width:100%;text-align:center;font-size:clamp(.92rem,2vw,1.3rem);font-weight:850;color:#d0ffe3}
+.pickup-feed{position:absolute;left:clamp(14px,3vw,42px);top:44%;max-width:min(37vw,230px);color:#e0beff;font-size:.82rem;font-weight:750}
 .pose-status{position:absolute;bottom:10.6rem;left:50%;transform:translateX(-50%);width:min(78vw,310px);text-align:center;font-size:.87rem;color:var(--mint)}
 .pose-status progress{display:block;width:100%;height:.4rem;margin-top:.3rem;accent-color:#a1edca}
 .combat-controls{position:absolute;bottom:max(.85rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(96%,570px);display:grid;gap:.42rem}
@@ -83,6 +88,21 @@ dialog{z-index:6;width:min(490px,calc(100% - 24px));max-height:min(82dvh,660px);
 dialog::backdrop{background:#07141283}
 dialog>header{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.55rem}
 dialog h2{font-size:1.18rem}
+#upgrade-dialog{width:min(710px,calc(100% - 20px));margin:auto auto max(14px,env(safe-area-inset-bottom));padding:1rem 1.15rem;border-color:#94c9b171}
+#upgrade-dialog::backdrop{background:#08161460}
+#upgrade-dialog h1{font-size:clamp(1.18rem,4.5vw,1.75rem);letter-spacing:0;margin:0}
+#upgrade-title:focus{outline:none}
+#upgrade-clock{font:800 1.1rem ui-monospace,monospace;color:var(--mint)}
+#upgrade-dialog progress{display:block;width:100%;height:.43rem;accent-color:var(--mint);margin:.45rem 0}
+.upgrade-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:.68rem 0}
+.upgrade-options button{text-align:left;padding:.62rem;display:grid;gap:.32rem;align-content:start;min-height:7rem}
+.upgrade-options button[data-gesture="true"]{border-color:var(--mint);background:#2d493f}
+.upgrade-options strong{color:#e4d3ff;font-size:clamp(.85rem,3.2vw,1.03rem);overflow-wrap:anywhere}
+.upgrade-options small{font-size:.74rem;color:var(--muted);overflow-wrap:anywhere}
+.choice-pose{display:flex;align-items:center;gap:.28rem;font-size:.8rem}
+.choice-pose>span:first-child{font-size:1.2em}
+.choice-pose kbd{margin:0 0 0 auto}
+#upgrade-input{min-height:1.3em}
 .setting{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.65rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
 .setting input[type=file]{max-width:58%}
 .setting input[type=checkbox]{width:1.25rem;height:1.25rem;accent-color:var(--mint)}
@@ -104,6 +124,11 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
   .preview{bottom:9.6rem}
   .pose-status{bottom:10.65rem}
   .threat{top:23%}
+  #upgrade-dialog{padding:.78rem .68rem}
+  .upgrade-options{gap:.32rem}
+  .upgrade-options button{padding:.45rem .32rem}
+  .choice-pose{font-size:.69rem}
+  .choice-pose kbd{min-width:.86rem;font-size:.61rem}
 }
 @media(max-height:520px) and (min-width:621px){
   .landing{padding-top:3rem}

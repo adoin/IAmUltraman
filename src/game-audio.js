@@ -4,7 +4,8 @@ const toneByEvent = {
   hit:[155,48,.17,'triangle'], kill:[168,67,.28,'triangle'],
   telegraph:[220,145,.30,'triangle'], damage:[125,48,.26,'sawtooth'],
   block:[305,140,.17,'triangle'], dodge:[330,68,.15,'sine'],
-  cleared:[330,600,.45,'sine'],
+  cleared:[330,600,.45,'sine'], pickup:[340,710,.17,'sine'], upgrade:[390,850,.38,'sine'],
+  'ward-block':[590,175,.22,'triangle'], critical:[310,64,.2,'triangle'],
 };
 
 export class GameAudio {

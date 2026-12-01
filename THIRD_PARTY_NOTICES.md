@@ -6,7 +6,7 @@ Three.js 0.180.0, copyright 2010–2025 Three.js authors, MIT license. The pinne
 
 ## MediaPipe Tasks Vision
 
-Google MediaPipe Tasks Vision 0.10.32 and Pose Landmarker Lite are used for local motion recognition. Apache License 2.0, copyright Google LLC. See `public/vendor/LICENSE` and the [upstream model documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker).
+Google MediaPipe Tasks Vision 0.10.32, Pose Landmarker Lite, and Gesture Recognizer are used for local motion recognition. Apache License 2.0, copyright Google LLC. See `public/vendor/LICENSE`, the [Pose Landmarker documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) and the [Gesture Recognizer model card](https://huggingface.co/litert-community/MediaPipe-GestureRecognizer).
 
 ## Creature assets
 

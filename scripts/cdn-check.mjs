@@ -31,11 +31,17 @@ try {
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
   await page.locator('#start-camera').click({timeout:60000});
   await page.locator('#hud').waitFor({state:'visible',timeout:75000});
+  await page.evaluate(async()=>{
+    const {battle}=await import(document.querySelector('script[type=module]').src);
+    battle.progression.gainExperience(battle.progression.goal);
+  });
+  await page.waitForFunction(()=>document.querySelector('#upgrade-input').textContent.includes('放松手指'));
   assert.ok([...requests].some(file=>file.endsWith('.wasm')));
   assert.ok(requests.has('models/pose_landmarker_lite.task'));
+  assert.ok(requests.has('models/gesture_recognizer.task'));
   for (const creature of Object.keys(CREATURES)) assert.ok(requests.has('models/creatures/'+creature+'.glb'));
   assert.deepEqual(errors,[]);
-  console.log('PASS all creature models, WASM and pose worker load from a separate HTTPS resource origin');
+  console.log('PASS all creature models, WASM, pose and gesture models from a separate HTTPS resource origin');
 } finally {
   await browser.close();
 }

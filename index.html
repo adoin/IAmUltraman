@@ -45,6 +45,10 @@
         <meter id="hp" min="0" max="100" value="100" aria-label="生命"></meter>
         <div class="vital-label energy"><span data-copy="guard">护盾</span><b id="guard-value">100</b></div>
         <meter id="guard" min="0" max="100" value="100" aria-label="护盾"></meter>
+        <div class="vital-label energy"><span data-copy="mana">蓝量</span><b id="mana-value">100</b></div>
+        <meter id="mana" min="0" max="100" value="100" aria-label="蓝量"></meter>
+        <div class="vital-label energy"><span id="level-label">等级 1</span><b id="xp-value">0 / 22</b></div>
+        <meter id="xp" min="0" max="22" value="0" aria-label="经验"></meter>
       </div>
       <div class="enemy">
         <p class="kicker" id="wave"></p>
@@ -55,6 +59,7 @@
       <p class="threat" id="threat" hidden></p>
       <div class="reticle" id="reticle" aria-hidden="true"><i></i></div>
       <p class="feedback" id="feedback" role="status" hidden></p>
+      <p class="pickup-feed" id="pickup-feed" role="status" hidden></p>
       <div class="pose-status" id="pose-status" hidden>
         <span id="pose-label" role="status"></span>
         <progress id="seal-progress" max="1" value="0" hidden></progress>
@@ -88,6 +93,22 @@
     </aside>
     <div class="hit-veil" id="hit-veil" hidden aria-hidden="true"></div>
 
+    <dialog id="upgrade-dialog" aria-labelledby="upgrade-title" aria-describedby="upgrade-help">
+      <header>
+        <h1 id="upgrade-title" tabindex="-1">升级强化</h1>
+        <span id="upgrade-clock" aria-hidden="true"></span>
+      </header>
+      <progress id="upgrade-timer" max="10" value="10" aria-label="选择倒计时"></progress>
+      <p class="status" id="upgrade-help" data-copy="upgradeHelp">任选一项，超时随机获得一项。</p>
+      <div class="upgrade-options">
+        <button type="button" data-upgrade="0"><span class="choice-pose"><span aria-hidden="true">✊</span><span data-copy="rock">石头</span><kbd>1</kbd></span><strong></strong><small></small></button>
+        <button type="button" data-upgrade="1"><span class="choice-pose"><span aria-hidden="true">✌</span><span data-copy="scissors">剪刀</span><kbd>2</kbd></span><strong></strong><small></small></button>
+        <button type="button" data-upgrade="2"><span class="choice-pose"><span aria-hidden="true">✋</span><span data-copy="paper">布</span><kbd>3</kbd></span><strong></strong><small></small></button>
+      </div>
+      <p class="status" id="upgrade-input" role="status"></p>
+      <progress id="upgrade-hold" max="1" value="0" hidden aria-label="手势确认进度"></progress>
+    </dialog>
+
     <dialog id="guide" aria-labelledby="guide-title">
       <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
       <dl class="guide-list">
@@ -95,6 +116,7 @@
         <div><dt data-copy="aim">瞄准</dt><dd data-copy="aimHelp">用鼠标、方向键或点按战场移动准星。体感时，拳脚的伸出位置和甩手方向决定落点。</dd></div>
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
         <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾，重心小幅侧移可闪避。预警标明必须格挡的攻击。</dd></div>
+        <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落会自动飞来。12 秒无伤掉一枚可挡一次伤害的护符，远程招式消耗可自动恢复的蓝量。</dd></div>
         <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手靠近胸前，印式亮起后将一手轻甩出去。</dd></div>
         <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>
         <div><dt data-copy="burst">爆印</dt><dd data-copy="burstHelp">双手在腰前靠近，再轻甩。爆炸伤及附近敌人。</dd></div>

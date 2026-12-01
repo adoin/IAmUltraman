@@ -63,12 +63,21 @@ try {
   }
   await page.evaluate(async () => {
     const {battle} = await import(document.querySelector('script[type=module]').src);
+    battle.progression.gainExperience(battle.progression.goal);
     const handler = battle.onEvent;
     battle.onEvent = event => {
       if (event.type==='action') window.lastTestAction=[event.action.kind,event.action.side];
       handler(event);
     };
   });
+  await page.locator('#upgrade-dialog').waitFor({state:'visible'});
+  for (const choice of await page.locator('[data-upgrade]').all()) {
+    const box = await choice.boundingBox();
+    assert.ok(box.x>=0 && box.x+box.width<=390.5);
+  }
+  await capture('upgrade-mobile');
+  await page.locator('[data-upgrade="1"]').click();
+  await page.locator('#upgrade-dialog').waitFor({state:'hidden'});
   await page.locator('[data-action=kick][data-side=right]').click();
   assert.deepEqual(await page.evaluate(()=>window.lastTestAction),['kick','right']);
   await capture('battle-mobile');
@@ -94,6 +103,13 @@ try {
   await capture('aim-right');
   await page.keyboard.press('2');
   await page.waitForFunction(()=>window.browserCheckBattle.enemies[1]?.hp===0&&!window.browserCheckBattle.action);
+  await page.locator('#upgrade-dialog').waitFor({state:'visible'});
+  await capture('upgrade-desktop');
+  const draft = await page.evaluate(()=>window.browserCheckBattle.progression.draft.options[1]);
+  await page.keyboard.press('2');
+  await page.locator('#upgrade-dialog').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(key=>window.browserCheckBattle.progression.ranks[key],draft),1);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'game');
   await page.mouse.move(75,210);
   await page.waitForFunction(()=>!document.querySelector('#reticle').classList.contains('locked'));
   await page.keyboard.press('3');
@@ -102,6 +118,13 @@ try {
     const {battle}=await import(document.querySelector('script[type=module]').src);
     return battle.enemies[2].hp;
   }),63);
+  await page.evaluate(()=>{
+    const {progression}=window.browserCheckBattle;
+    progression.gainExperience(progression.goal);
+  });
+  await page.locator('#upgrade-dialog').waitFor({state:'visible'});
+  await page.locator('#upgrade-dialog').waitFor({state:'hidden',timeout:16000});
+  await page.getByText(/Random upgrade/).waitFor();
 
   await page.evaluate(async () => {
     const entry = document.querySelector('script[type=module]').src;
@@ -121,7 +144,7 @@ try {
   await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='Granite Sovereign');
   await capture('final-boss');
   assert.deepEqual(errors,[]);
-  console.log('PASS movement, independent left and right hits, empty-screen miss, mobile kick, pause and final boss rendering');
+  console.log('PASS movement, directional hits, empty-screen miss, desktop/mobile upgrade, timeout and final boss rendering');
 } finally {
   await browser.close();
 }

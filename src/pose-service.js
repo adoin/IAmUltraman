@@ -2,7 +2,7 @@
 export class PoseService {
   constructor({createWorker=()=>new Worker(new URL('./pose-worker.js',import.meta.url)),onState=()=>{},onResult=()=>{},onError=()=>{},timeoutMs=60000}={}){
     this.createWorker=createWorker;this.onState=onState;this.onResult=onResult;this.onError=onError;this.timeoutMs=timeoutMs;
-    this.worker=null;this.promise=null;this.ready=false;this.busy=false;this.delegate='';this.cancel=null;
+    this.worker=null;this.promise=null;this.ready=false;this.busy=false;this.delegate='';this.cancel=null;this.hands='idle';
   }
   preload(){
     if(this.promise)return this.promise;
@@ -10,7 +10,7 @@ export class PoseService {
     let worker=null,timer,settled=false;
     const fail=error=>{
       clearTimeout(timer);if(this.worker!==worker)return;
-      worker?.terminate();this.worker=null;this.ready=false;this.busy=false;this.promise=null;this.cancel=null;
+      worker?.terminate();this.worker=null;this.ready=false;this.busy=false;this.promise=null;this.cancel=null;this.hands='idle';
       if(!settled){settled=true;reject(error);}this.onState('error',this.delegate);this.onError(error);
     };
     try{
@@ -20,6 +20,7 @@ export class PoseService {
       worker.onerror=()=>fail(new Error('无法准备动作识别，请使用新版浏览器后重试'));
       worker.onmessage=({data})=>{
         if(this.worker!==worker)return;
+        if(data.type==='hands-ready'||data.type==='hands-error'){this.hands=data.type==='hands-ready'?'ready':'error';return;}
         if(data.type==='progress'){this.onState(data.phase,this.delegate);return;}
         if(data.type==='ready'){clearTimeout(timer);this.ready=true;this.delegate=data.delegate;this.cancel=null;settled=true;this.onState('ready',this.delegate);resolve();}
         else if(data.type==='error')fail(new Error(data.message));
@@ -30,11 +31,17 @@ export class PoseService {
     }catch(error){fail(error);}
     return promise;
   }
-  sendFrame(bitmap,time,epoch){
-    if(!this.ready||!this.worker||this.busy){bitmap.close();return false;}
+  prepareHands(){
+    if(!this.ready||this.hands!=='idle')return;
+    this.hands='loading';
+    try{this.worker.postMessage({type:'prepare-hands'});}
+    catch{this.hands='error';}
+  }
+  sendFrame(bitmap,time,epoch,draftId){
+    if(!this.ready||!this.worker||this.busy||(draftId!==undefined&&this.hands!=='ready')){bitmap.close();return false;}
     this.busy=true;
-    try{this.worker.postMessage({type:'frame',bitmap,time,epoch},[bitmap]);return true;}
+    try{this.worker.postMessage({type:'frame',bitmap,time,epoch,...(draftId===undefined?{}:{draftId})},[bitmap]);return true;}
     catch(error){this.busy=false;bitmap.close();this.onError(error);return false;}
   }
-  dispose(){this.cancel?.();this.cancel=null;this.worker?.terminate();this.worker=null;this.promise=null;this.ready=false;this.busy=false;}
+  dispose(){this.cancel?.();this.cancel=null;this.worker?.terminate();this.worker=null;this.promise=null;this.ready=false;this.busy=false;this.hands='idle';}
 }
