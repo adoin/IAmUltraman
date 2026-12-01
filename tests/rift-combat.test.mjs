@@ -85,13 +85,13 @@ test('chosen screen targets stay locked and an empty landing cannot hit a differ
   assert.notEqual(battle.target,right);
   assert.equal(battle.act('pulse','right',true,{target:right,point:{x:.81,y:.62}}),true);
   step(battle,.65);
-  assert.ok(right.hp<CREATURES[right.kind].hp);
-  assert.equal(left.hp,CREATURES[left.kind].hp);
-  assert.equal(far.hp,CREATURES[far.kind].hp);
+  assert.ok(right.hp<right.maxHp);
+  assert.equal(left.hp,left.maxHp);
+  assert.equal(far.hp,far.maxHp);
   assert.equal(battle.act('lance','left',true,{target:null,point:{x:.1,y:.1}}),true);
   step(battle,.7);
   assert.ok(events.some(event=>event.type==='miss' && event.action.kind==='lance'));
-  assert.equal(left.hp,CREATURES[left.kind].hp);
+  assert.equal(left.hp,left.maxHp);
 });
 
 test('screen bounds distinguish both sides, height, occlusion and assistance',() => {
@@ -119,7 +119,62 @@ test('burst and arc chain hit clustered creatures only; waves spawn several inde
   assert.equal(battle.act('chain','right',true),true);
   step(battle,.57);
   assert.equal(events.filter(event => event.type==='hit').length,2);
-  assert.equal(battle.enemies[2].hp,CREATURES[battle.enemies[2].kind].hp);
+  assert.equal(battle.enemies[2].hp,battle.enemies[2].maxHp);
+});
+
+test('touching the near surface counts at melee reach, and a detected strike lands immediately',()=>{
+  const {battle}=battleOf();
+  const target=battle.target;
+  target.distance=4.35;
+  target.readyAt=target.staggerUntil=Infinity;
+  assert.ok(battle.rangeTo(target)>MOVES.punch.reach);
+  assert.equal(battle.act('punch','left',true,{target,contact:{x:0,y:1.2,z:.64}}),true);
+  battle.update(.04);
+  assert.equal(target.hp,target.maxHp-MOVES.punch.damage);
+});
+
+test('early pack arrives in groups and a close Burst Seal damages the cluster',()=>{
+  const {battle}=battleOf();
+  battle.spawnWave();
+  const [first,second,third]=battle.enemies;
+  assert.ok(second.arrivalAt>first.arrivalAt+1);
+  assert.ok(third.arrivalAt>second.arrivalAt+1);
+  const originalDistance=second.distance;
+  step(battle,1);
+  assert.equal(second.distance,originalDistance);
+  [first,second,third].forEach((enemy,index)=>{
+    enemy.distance=index===2?10:2.5;
+    enemy.x=index===1?1:0;
+    enemy.readyAt=enemy.staggerUntil=Infinity;
+  });
+  assert.equal(battle.act('pulse','right',true,{target:first}),false);
+  assert.equal(battle.act('burst','right',true,{target:first}),true);
+  step(battle,.7);
+  assert.equal(first.hp,0);
+  assert.equal(second.hp,0);
+  assert.equal(third.hp,third.maxHp);
+});
+
+test('standard waves two and three allow missed attacks and slow counterplay',()=>{
+  const battle=new BattleEngine(()=>{}, {random:()=>.9});
+  battle.start();
+  battle.spawnWave();
+  battle.hp=66;
+  let next=.6, count=0;
+  for (let tick=0;tick<1800 && battle.status==='playing' && battle.wave<4;tick++) {
+    if (battle.progression.draft) battle.progression.choose(0);
+    const target=battle.target;
+    if (target && battle.active && !battle.action && battle.time>=next) {
+      const kind=battle.rangeTo(target)>4.25?'pulse':count%4===0?'burst':count%3===0?'kick':'punch';
+      const aimed=count++%4===2?null:target;
+      const acted=battle.act(kind,'right',false,{target:aimed});
+      next=battle.time+(acted?.94:.30);
+    }
+    battle.update(.04);
+  }
+  assert.equal(battle.wave,4);
+  assert.ok(battle.hp>=30);
+  assert.equal(battle.stats.kills,6);
 });
 
 test('mundane threats dodge, surge needs guard, and open menus freeze combat time',() => {

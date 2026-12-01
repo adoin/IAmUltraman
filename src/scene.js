@@ -22,6 +22,7 @@ export class BattleScene {
     this.hitRay = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
     this.selection = null;
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.effects = [];
     this.kickback = 0;
     this.source = null;
@@ -336,11 +337,13 @@ export class BattleScene {
       if (bounds.left>1 || bounds.right<0 || bounds.top>1 || bounds.bottom<0) continue;
       const contact = this.hitRay.ray.intersectBox(box,v());
       const depth = this.camera.position.distanceTo(contact??center);
-      candidates.push({enemy,bounds,center,contact,depth});
+      if (tolerance>.05 && CREATURES[enemy.kind].height<1.7 && depth<5) bounds.top -= .075;
+      candidates.push({enemy,bounds,box,center,contact,depth});
     }
     const match = chooseScreenTarget(point,candidates,tolerance);
     if (!match) return {target:null,point,contact:null};
-    const hit = match.contact??match.center;
+    const assistRay = new THREE.Ray(this.camera.position,match.center.clone().sub(this.camera.position).normalize());
+    const hit = match.contact??assistRay.intersectBox(match.box,v())??match.center;
     const {enemy} = match;
     return {target:enemy,point,contact:{x:hit.x-enemy.x,y:hit.y,z:hit.z-worldZ(enemy.distance)}};
   }
@@ -455,7 +458,7 @@ export class BattleScene {
     }});
   }
 
-  render(dt,tracking,point,tolerance) {
+  render(dt,tracking,point,tolerance,motionView) {
     const activeDt = this.battle.active ? dt : 0;
     this.clock += this.battle.paused ? 0 : dt;
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
@@ -485,20 +488,65 @@ export class BattleScene {
     const pace = Math.min(1,Math.hypot(movement.x,movement.depth));
     this.camera.position.x = this.battle.eyeX;
     this.camera.position.z = worldZ(player.depth);
-    this.camera.position.y = 1.83+Math.sin(this.clock*11)*pace*.037+this.kickback*Math.sin(this.clock*65);
+    const bob = motionView||this.reducedMotion.matches ? 0 :
+      Math.sin(this.clock*11)*pace*.037+this.kickback*Math.sin(this.clock*65);
+    this.camera.position.y = 1.83+bob;
     const nearest = this.battle.target;
-    const focus = nearest && this.battle.rangeTo(nearest)<5 && CREATURES[nearest.kind].height>4 ? 2.25 : 1.71;
+    const distance = nearest ? this.battle.rangeTo(nearest) : Infinity;
+    const height = nearest ? CREATURES[nearest.kind].height : 2;
+    const nearSmall = height<1.7 ? THREE.MathUtils.clamp((6-distance)/3.4,0,1) : 0;
+    const focus = motionView ? .62 : distance<5 && height>4 ? 2.25 : 1.71-nearSmall*1.58;
     this.focusY = THREE.MathUtils.lerp(this.focusY??1.71,focus,1-Math.exp(-dt*3.2));
     this.camera.lookAt(player.x+this.battle.lean*.39,this.focusY,worldZ(player.depth)-8.6);
     this.selection = this.battle.status==='playing' ? this.aimAt(point,tolerance).target : null;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
-    this.animateViewmodel(tracking);
+    if (motionView && (!this.battle.action || this.battle.action.prepared)) this.animateTrackedViewmodel(tracking,dt);
+    else this.animateViewmodel(tracking);
     this.renderer.autoClear = true;
     this.renderer.render(this.scene,this.camera);
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
     this.renderer.render(this.view,this.viewCamera);
+  }
+
+  animateTrackedViewmodel(tracking,dt) {
+    const {action,status,guard} = this.battle;
+    const display = status==='playing';
+    const alpha = 1-Math.exp(-dt*19);
+    const clamp = THREE.MathUtils.clamp;
+    const wide = this.camera.aspect<.88 ? .27 : .43;
+    for (const [index,hand] of this.gloves.entries()) {
+      const side = index===0 ? 'left' : 'right';
+      const sign = index===0 ? -1 : 1;
+      const {hand:wrist,foot} = tracking?.limbs?.[side]??{};
+      const thrust = clamp(wrist?.depth??0,-.1,1.25);
+      hand.visible = display&&!!wrist;
+      if (wrist) {
+        const y = clamp(-.24-wrist.y*.37,-.78,.27);
+        hand.position.lerp(v(sign*wide+clamp(wrist.x,-1.55,1.55)*.35,y,-1.04-thrust*.55),alpha);
+        hand.rotation.set(.18-thrust*.59,sign*.15,-sign*.13-clamp(wrist.x,-1,1)*.22);
+        const open = tracking.seal||tracking.armed;
+        hand.userData.fingers.forEach((finger,i)=>{finger.rotation.set(open?.11+i*.075:1.68,0,0);});
+      }
+      const boot = this.boots[index];
+      boot.visible = display&&!!foot&&action?.kind==='kick'&&action.side===side;
+      if (boot.visible) {
+        const depth = clamp(foot.depth,0,1.5);
+        const y = clamp(-.62-(foot.y-1)*.36,-1.22,.05);
+        boot.position.set(sign*.29+clamp(foot.x,-1.6,1.6)*.39,y,-1.06-depth*.68);
+        boot.rotation.set(-.36+depth*.65,sign*.14,sign*.1);
+      }
+    }
+    this.seal.visible = display&&!!tracking?.seal&&(!action||!action.released);
+    if (this.seal.visible) {
+      const left = this.gloves[0].position, right = this.gloves[1].position;
+      this.seal.position.lerp(v().addVectors(left,right).multiplyScalar(.5),alpha);
+      this.seal.scale.setScalar(.5+tracking.charge*.7);
+      this.seal.rotation.z = this.clock*1.7;
+      this.seal.children.forEach(mesh=>mesh.material.color.set(MOVES[tracking.seal].color));
+    }
+    this.shield.visible = display&&guard;
   }
 
   animateViewmodel(tracking) {

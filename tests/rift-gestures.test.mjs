@@ -24,6 +24,8 @@ test('small mirrored punch and kick motions return their correct side without a 
     const punched = punch.update(bent,160);
     assert.equal(punched.action,'punch');
     assert.equal(punched.side,side);
+    assert.ok(punched.limbs[side].hand.depth>.2);
+    assert.equal(punched.moveX,0);
     assert.ok(left ? punched.aim.x>.5 : punched.aim.x<.5);
     assert.equal(punch.update(bent,220).action,null);
 
@@ -36,6 +38,8 @@ test('small mirrored punch and kick motions return their correct side without a 
     const out=kick.update(raised,160);
     assert.equal(out.action,'kick');
     assert.equal(out.side,side);
+    assert.ok(out.limbs[side].foot.depth>.3);
+    assert.equal(out.moveDepth,0);
     assert.ok(out.aim.y>punched.aim.y);
     assert.equal(kick.update(raised,220).action,null);
   }
@@ -83,9 +87,32 @@ test('small calibrated torso translations drive both movement axes and recenter 
   assert.equal(initial.moveDepth,0);
   const closer = neutral().map(({x,y,...rest})=>point(.62+(x-.5)*1.25,.45+(y-.45)*1.25,rest.z));
   const shifted = recognizer.update(closer,175);
-  assert.ok(shifted.moveX<-.2 && shifted.moveDepth>.4);
+  assert.equal(shifted.moveX,0);
+  assert.equal(shifted.moveDepth,0);
+  const walking = recognizer.update(closer,405);
+  assert.ok(walking.moveX<-.2 && walking.moveDepth>.4);
+  assert.ok(Math.abs(walking.lean)<.01);
   recognizer.reset();
-  const recentered = recognizer.update(closer,250);
+  const recentered = recognizer.update(closer,475);
   assert.equal(recentered.moveX,0);
   assert.equal(recentered.moveDepth,0);
+});
+
+test('leaning over planted hips and holding a seal never start a walk',()=>{
+  const recognizer = new GestureRecognizer();
+  recognizer.update(neutral(),100);
+  const upper = neutral();
+  for(const index of [11,12,13,14,15,16]) upper[index].x+=.12;
+  recognizer.update(upper,175);
+  const stance = recognizer.update(upper,420);
+  assert.equal(stance.moveX,0);
+  assert.equal(stance.moveDepth,0);
+  assert.ok(Math.abs(stance.lean)>.15);
+  const sealed = neutral().map(({x,y,z})=>point(x+.13,y,z));
+  sealed[15]=point(.60,.36,-.04);
+  sealed[16]=point(.65,.36,-.04);
+  recognizer.update(sealed,500);
+  const held = recognizer.update(sealed,755);
+  assert.equal(held.armed,true);
+  assert.equal(held.moveX,0);
 });

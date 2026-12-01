@@ -8,7 +8,8 @@ if (artifactDir) await mkdir(artifactDir,{recursive:true});
 const browser = await chromium.launch({
   ...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{channel:'chrome'}),
   headless:true,
-  args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'],
+  args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader',
+    '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],
 });
 try {
   const page = await browser.newPage({viewport:{width:1366,height:850}});
@@ -114,10 +115,10 @@ try {
   await page.waitForFunction(()=>!document.querySelector('#reticle').classList.contains('locked'));
   await page.keyboard.press('3');
   await page.waitForFunction(()=>document.querySelector('#feedback').textContent==='Missed');
-  assert.equal(await page.evaluate(async()=>{
+  assert.ok(await page.evaluate(async()=>{
     const {battle}=await import(document.querySelector('script[type=module]').src);
-    return battle.enemies[2].hp;
-  }),63);
+    return battle.enemies[2].hp===battle.enemies[2].maxHp;
+  }));
   await page.evaluate(()=>{
     const {progression}=window.browserCheckBattle;
     progression.gainExperience(progression.goal);
@@ -125,6 +126,20 @@ try {
   await page.locator('#upgrade-dialog').waitFor({state:'visible'});
   await page.locator('#upgrade-dialog').waitFor({state:'hidden',timeout:16000});
   await page.getByText(/Random upgrade/).waitFor();
+
+  await page.evaluate(()=>{
+    const battle=window.browserCheckBattle;
+    battle.action=null;
+    battle.cooldowns.burst=0;
+    battle.enemies[2].x=0;
+    battle.enemies[2].distance=2.8;
+  });
+  await page.mouse.move(683,560);
+  await page.locator('#reticle.locked').waitFor();
+  assert.equal(await page.locator('[data-action=burst]').getAttribute('aria-disabled'),'false');
+  await page.keyboard.press('3');
+  await page.waitForFunction(()=>window.browserCheckBattle.enemies[2].hp===0);
+  await capture('close-burst');
 
   await page.evaluate(async () => {
     const entry = document.querySelector('script[type=module]').src;
@@ -145,6 +160,57 @@ try {
   await capture('final-boss');
   assert.deepEqual(errors,[]);
   console.log('PASS movement, directional hits, empty-screen miss, desktop/mobile upgrade, timeout and final boss rendering');
+
+  const motion=await browser.newPage({viewport:{width:1280,height:800},permissions:['camera']});
+  motion.on('pageerror',error=>errors.push(String(error)));
+  await motion.addInitScript(()=>{
+    const points=Array.from({length:33},()=>({x:0,y:0,z:0,visibility:.9,presence:.9}));
+    const joints={11:[.38,.28],12:[.62,.28],13:[.31,.43],14:[.69,.43],15:[.29,.59],16:[.71,.59],
+      23:[.42,.56],24:[.58,.56],25:[.42,.74],26:[.58,.74],27:[.42,.94],28:[.58,.94]};
+    for(const [index,[x,y]] of Object.entries(joints)) Object.assign(points[index],{x,y});
+    window.motionFixture=points;
+    window.motionFrames=0;
+    const NativeWorker=window.Worker;
+    window.Worker=new Proxy(NativeWorker,{
+      construct(Worker,args){
+        if(!String(args[0]).includes('pose-worker.js')) return new Worker(...args);
+        return {
+          terminate(){},
+          postMessage(message){
+            if(message.type==='init') queueMicrotask(()=>this.onmessage?.({data:{type:'ready',delegate:'CPU'}}));
+            if(message.type==='prepare-hands') queueMicrotask(()=>this.onmessage?.({data:{type:'hands-ready'}}));
+            if(message.type==='frame'){
+              message.bitmap.close();
+              window.motionFrames++;
+              queueMicrotask(()=>this.onmessage?.({data:{type:'result',epoch:message.epoch,time:message.time,
+                width:640,height:480,points:window.motionFixture}}));
+            }
+          },
+        };
+      },
+    });
+  });
+  await motion.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
+  await motion.locator('#start-camera').click({timeout:60000});
+  await motion.waitForFunction(()=>window.motionFrames>=3);
+  const frame=await motion.evaluate(async()=>{
+    const {battle}=await import(document.querySelector('script[type=module]').src);
+    window.motionBattle=battle;
+    battle.target.x=0;
+    battle.target.distance=4.1;
+    battle.target.readyAt=battle.target.staggerUntil=Infinity;
+    Object.assign(window.motionFixture[15],{x:.37,y:.37,z:-.01});
+    return window.motionFrames;
+  });
+  await motion.waitForFunction(previous=>window.motionFrames>=previous+3,frame);
+  await motion.evaluate(()=>{
+    for(const index of [11,12,13,14,15,16]) window.motionFixture[index].x+=.10;
+    Object.assign(window.motionFixture[15],{x:.40,y:.46,z:-.10});
+  });
+  await motion.waitForFunction(()=>window.motionBattle.stats.hits===1);
+  assert.deepEqual(await motion.evaluate(()=>window.motionBattle.player),{x:0,depth:0});
+  assert.deepEqual(errors,[]);
+  console.log('PASS camera input hits a visible surface without moving the player during the strike');
 } finally {
   await browser.close();
 }

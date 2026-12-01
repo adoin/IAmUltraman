@@ -24,7 +24,7 @@ export const MOVES = {
   kick:{damage:37,reach:4.8,impact:.25,end:.62,stagger:.65},
   pulse:{damage:46,impact:.43,release:.11,end:.58,cooldown:2.3,reach:20,color:0x7fffd4},
   lance:{damage:76,impact:.49,release:.12,end:.67,cooldown:4.9,reach:27,color:0x99b8ff},
-  burst:{damage:50,impact:.62,release:.13,end:.8,cooldown:6,reach:22,radius:3.8,color:0xffa86a},
+  burst:{damage:50,impact:.62,release:.13,end:.8,cooldown:6,reach:22,radius:3.8,minRange:0,color:0xffa86a},
   chain:{damage:38,impact:.49,release:.13,end:.67,cooldown:4.4,reach:24,radius:5.2,color:0xe3a1ff},
 };
 
@@ -35,10 +35,15 @@ export const ATTACKS = {
   surge:{windup:.88,travel:.38,damage:24,dodge:false},
 };
 export const MIN_CAST_RANGE = 3.35;
+const EARLY_WAVES = {
+  2:{spacing:1.85,health:.76,speed:.78,windup:1.28,damage:.7,recovery:.92},
+  3:{spacing:1.25,health:.90,speed:.86,windup:1.16,damage:.84,recovery:.68},
+};
 export const ARENA = {halfWidth:5.3,nearDepth:-4,farDepth:17,eyeOrigin:1.6};
 
 const clamp = (n,min,max) => Math.min(max,Math.max(min,n));
 const melee = kind => kind === 'punch' || kind === 'kick';
+export const minimumCastRange = kind => MOVES[kind]?.cooldown ? MOVES[kind].minRange??MIN_CAST_RANGE : 0;
 
 export class BattleEngine {
   constructor(onEvent = () => {},{endless=true,random=Math.random}={}) {
@@ -87,14 +92,16 @@ export class BattleEngine {
       return;
     }
     this.wave++;
+    const pacing = this.earlyPacing;
     this.breakUntil = null;
     this.threatReadyAt = this.time + .9;
     this.enemies = composition.map(([kind,lane,offset],index) => {
-      const maxHp = Math.round(CREATURES[kind].hp*(1+cycle*.16));
+      const maxHp = Math.round(CREATURES[kind].hp*(1+cycle*.16)*(pacing?.health??1));
+      const arrivalAt = this.time+index*(pacing?.spacing??0);
       return {id:`${this.wave}-${index}`,kind,lane,
         x:clamp(this.player.x+lane,-ARENA.halfWidth,ARENA.halfWidth),
         distance:this.player.depth+offset,hp:maxHp,maxHp,burn:null,
-        attack:null,pattern:0,readyAt:this.time+.8+index*.7,staggerUntil:0,deadAt:null};
+        attack:null,pattern:0,arrivalAt,readyAt:arrivalAt+.8+index*.7,staggerUntil:0,deadAt:null};
     });
     this.onEvent({type:'wave',wave:this.wave});
   }
@@ -109,6 +116,8 @@ export class BattleEngine {
     return this.status === 'playing' && !this.paused && !this.progression.draft;
   }
 
+  get earlyPacing() { return this.difficulty==='forgiving' ? EARLY_WAVES[this.wave] : null; }
+
   get target() {
     return this.enemies.filter(enemy => enemy.hp > 0).sort((a,b) =>
       this.rangeTo(a)-this.rangeTo(b))[0];
@@ -116,6 +125,9 @@ export class BattleEngine {
 
   get eyeX() { return this.player.x+this.lean*.9; }
   rangeTo(enemy) { return Math.hypot(enemy.x-this.eyeX,enemy.distance-this.player.depth); }
+  rangeToContact(enemy,contact) {
+    return Math.hypot(enemy.x+contact.x-this.eyeX,enemy.distance-contact.z-this.player.depth);
+  }
 
   setMovement(x,depth) {
     this.movement.x = clamp(x,-1,1);
@@ -161,7 +173,7 @@ export class BattleEngine {
     if (!this.active || !move || this.action || this.cooldown(kind) ||
         !this.enemies.some(enemy => enemy.hp>0)) return false;
     if (target && (!this.enemies.includes(target) || target.hp<=0)) return false;
-    if (!melee(kind) && target && this.rangeTo(target) < MIN_CAST_RANGE) {
+    if (target && this.rangeTo(target)<minimumCastRange(kind)) {
       this.onEvent({type:'range-blocked'});
       return false;
     }
@@ -174,15 +186,21 @@ export class BattleEngine {
     this.dropGuard();
     const windup = move.cooldown && !prepared ? .24 : 0;
     this.cooldowns[kind] = this.time+(move.cooldown??0)/(1+this.progression.ranks.tempo*.12);
-    this.action = {kind,side,target,point,contact,age:0,windup,hit:false,released:false};
+    const impact = prepared && melee(kind) ? .035 : move.impact;
+    this.action = {kind,side,target,point,contact,prepared,impact,age:0,windup,hit:false,released:false};
     this.onEvent({type:'action',action:this.action});
     return true;
   }
 
   hit(action) {
-    const {kind,target} = action;
+    const {kind,target,contact} = action;
     const move = MOVES[kind];
-    if (!target || target.hp <= 0 || !this.enemies.includes(target) || this.rangeTo(target) > move.reach) {
+    if (!target || target.hp <= 0 || !this.enemies.includes(target)) {
+      this.onEvent({type:'miss',action});
+      return;
+    }
+    const range = melee(kind) && contact ? this.rangeToContact(target,contact) : this.rangeTo(target);
+    if (range>move.reach) {
       this.onEvent({type:'miss',action});
       return;
     }
@@ -260,7 +278,7 @@ export class BattleEngine {
         action.released = true;
         this.onEvent({type:'launch',action});
       }
-      if (!action.hit && action.age >= action.windup+move.impact) {
+      if (!action.hit && action.age >= action.windup+action.impact) {
         action.hit = true;
         this.hit(action);
       }
@@ -287,7 +305,8 @@ export class BattleEngine {
     if (this.breakUntil !== null) {
       if (this.time >= this.breakUntil) this.spawnWave();
     } else if (!this.target) {
-      this.hp = Math.min(100,this.hp+14);
+      const recoveryFloor = this.difficulty==='forgiving' ? ({1:80,2:60}[this.wave]??0) : 0;
+      this.hp = Math.max(recoveryFloor,Math.min(100,this.hp+14));
       this.energy = Math.min(progress.maxShield,this.energy+32);
       this.breakUntil = this.time + 1.25;
       this.onEvent({type:'wave-clear',wave:this.wave});
@@ -310,7 +329,8 @@ export class BattleEngine {
       }
       return;
     }
-    if (this.time < enemy.staggerUntil) return;
+    if (this.time<enemy.staggerUntil || this.time<enemy.arrivalAt) return;
+    const pacing = this.earlyPacing;
     const gap = enemy.distance-this.player.depth;
     const weave = enemy.kind==='glass-skitter' && gap>type.reach ?
       Math.sin(this.time*2.6+enemy.distance*.8)*1.1 : 0;
@@ -325,19 +345,20 @@ export class BattleEngine {
         !this.enemies.some(other => other.attack)) {
       const spec = ATTACKS[next];
       enemy.pattern++;
-      const speed = this.difficulty==='intense' ? .87 : 1;
+      const speed = this.difficulty==='intense' ? .87 : pacing?.windup??1;
       enemy.attack = {kind:next,phase:'windup',age:0,windup:spec.windup*speed,travel:spec.travel,
         aim:this.eyeX,aimDepth:this.player.depth};
       this.threatReadyAt = this.time+Math.max(.49,(this.difficulty==='intense'?.67:.86)-this.wave*.045);
       this.onEvent({type:'telegraph',enemy,attack:enemy.attack});
     } else if (gap > stopDepth) {
       enemy.distance = Math.max(this.player.depth+stopDepth,
-        enemy.distance-dt*type.speed*(this.difficulty === 'intense' ? 1.17 : 1));
+        enemy.distance-dt*type.speed*(this.difficulty==='intense' ? 1.17 : pacing?.speed??1));
     }
   }
 
   resolveAttack(enemy,attack) {
     const spec = ATTACKS[attack.kind];
+    const pacing = this.earlyPacing;
     let outcome = 'damage';
     const retreat = this.player.depth < (attack.aimDepth ?? this.player.depth)-.72;
     if (spec.dodge && (Math.abs(this.eyeX-attack.aim) >= .52 || (attack.kind!=='shot' && retreat))) {
@@ -353,12 +374,15 @@ export class BattleEngine {
       outcome = 'ward-block';
     } else if (!this.practice) {
       this.progression.wardAt = this.time+WARD_INTERVAL;
-      this.hp = Math.max(0,this.hp-Math.round(spec.damage*(this.difficulty === 'intense' ? 1.2 : 1)));
+      const damageScale = this.difficulty==='intense' ? 1.2 : pacing?.damage??1;
+      this.hp = Math.max(0,this.hp-Math.round(spec.damage*damageScale));
     } else {
       outcome = 'practice';
     }
     enemy.attack = null;
     enemy.readyAt = this.time + (this.difficulty === 'intense' ? .62 : .96);
+    const recovery = pacing?.recovery??(this.difficulty==='forgiving' && this.enemies.length>1 ? .34 : 0);
+    this.threatReadyAt = Math.max(this.threatReadyAt,this.time+recovery);
     this.onEvent({type:'defense',outcome,enemy});
     if (!this.hp) this.finish('down');
   }

@@ -1,4 +1,4 @@
-import {BattleEngine,MIN_CAST_RANGE,MOVES,WAVES} from './combat.js';
+import {BattleEngine,MOVES,WAVES,minimumCastRange} from './combat.js';
 import {BattleScene} from './scene.js';
 import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
@@ -201,7 +201,7 @@ function updateHUD() {
   for (const button of moveButtons) {
     const kind = button.dataset.action;
     const left = battle.cooldown(kind);
-    const tooClose = MOVES[kind].cooldown && target && battle.rangeTo(target)<MIN_CAST_RANGE;
+    const tooClose = target && battle.rangeTo(target)<minimumCastRange(kind);
     const cost = MANA_COST[kind]??0;
     button.setAttribute('aria-disabled',String(!battle.active||left>0||!!tooClose||cost>progress.mana));
     const display = button.querySelector('small');
@@ -247,8 +247,10 @@ function setDefense() {
   const depth = Number(down.has('forward'))-Number(down.has('back'));
   const lateral = down.has('left')||down.has('right');
   const longitudinal = down.has('forward')||down.has('back');
-  battle.setMovement(lateral?x:tracking?.moveX??0,longitudinal?depth:tracking?.moveDepth??0);
-  battle.setDefense(down.has('guard')||!!tracking?.guard,lateral?x:tracking?.lean??0);
+  const holdingAttack = tracking?.action || tracking?.seal || battle.action?.prepared;
+  battle.setMovement(lateral?x:holdingAttack?0:tracking?.moveX??0,longitudinal?depth:holdingAttack?0:tracking?.moveDepth??0);
+  const lean = lateral ? x : holdingAttack ? battle.lean : tracking?.lean??0;
+  battle.setDefense(down.has('guard')||!!tracking?.guard,lean);
 }
 
 function releaseInputs() {
@@ -560,7 +562,7 @@ function frame(now) {
   }
   battle.update(battle.progression.draft?elapsed:dt);
   sendVideoFrame(now);
-  scene?.render(dt,tracking,aim,aimTolerance());
+  scene?.render(dt,tracking,aim,aimTolerance(),mode!=='keyboard');
   updateHUD();
   requestAnimationFrame(frame);
 }
