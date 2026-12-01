@@ -67,6 +67,15 @@ test('the four seal shapes need dwell, then release with a gentle flick',() => {
   }
 });
 
+test('a held ready pose stays available when the player takes time to copy it',()=>{
+  const detector=new GestureRecognizer();
+  const body=neutral();
+  body[15]=point(.37,.37,-.01);
+  for(let time=100;time<=1800;time+=100) assert.equal(detector.update(body,time).action,null);
+  body[15]=point(.30,.46,-.10);
+  assert.equal(detector.update(body,1860).action,'punch');
+});
+
 test('partial frames restrict only the unavailable limbs and losing the subject cancels primed seals',() => {
   const gestures = new GestureRecognizer();
   const body=neutral();

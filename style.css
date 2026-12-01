@@ -79,6 +79,19 @@ meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
 .combat-controls button[aria-disabled="true"]{opacity:.54;cursor:default}
 .combat-controls button small{color:#d6efc7;margin-left:.25rem}
 .ranged-controls button{flex:1;border-top-color:#a9e3be91}
+.hud button.training-control{border-color:var(--mint);background:#233d35}
+.training-card{position:absolute;z-index:3;right:clamp(14px,3vw,42px);top:clamp(154px,24vh,205px);width:min(278px,26vw);padding:.8rem .9rem;border:1px solid #8dcbb268;border-radius:7px;background:#142321ee;color:var(--ink)}
+.training-card header{display:flex;justify-content:space-between;align-items:center;color:var(--mint);font-size:.76rem}
+.training-card h2{margin:.25rem 0 .4rem;font-size:1.21rem}
+.training-diagrams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem;margin-bottom:.35rem}
+.training-diagrams figure{margin:0;padding:.22rem;text-align:center;border:1px solid #a8d9c02d;background:#0d1917;border-radius:4px}
+.training-diagrams canvas{display:block;width:auto;height:72px;margin:0 auto}
+.training-diagrams figcaption{color:var(--muted);font-size:.69rem}
+#training-hint{font-size:.83rem;line-height:1.47}
+#training-state{font-size:.77rem;line-height:1.42;color:var(--mint);margin:.28rem 0 .5rem}
+#training-skip{min-height:2.25rem;padding:.4rem .6rem;font-size:.73rem}
+.training-mode .preview{left:clamp(14px,3vw,42px);right:auto;bottom:auto;top:205px}
+.training-replay{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.72rem}
 kbd{display:inline-grid;place-items:center;min-width:1.23rem;padding:.08rem .15rem;margin-right:.22rem;color:#e1f7e8;background:#a9e6c127;border-radius:2px;font:700 .67rem ui-monospace,monospace}
 .preview{position:absolute;right:clamp(12px,2vw,30px);bottom:6.9rem;width:clamp(70px,15vw,180px);z-index:2}
 .preview video{width:100%;display:block;transform:scaleX(-1);border:1px solid var(--line);background:#14211f}
@@ -124,6 +137,10 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
   .preview{bottom:9.6rem}
   .pose-status{bottom:10.65rem}
   .threat{top:23%}
+  .training-card{top:auto;right:12px;bottom:9.05rem;width:min(255px,calc(100% - 24px));padding:.56rem .68rem}
+  .training-card h2{font-size:1.04rem}
+  .training-diagrams canvas{height:66px}
+  .training-mode .preview{left:auto;right:12px;top:136px;width:88px}
   #upgrade-dialog{padding:.78rem .68rem}
   .upgrade-options{gap:.32rem}
   .upgrade-options button{padding:.45rem .32rem}
@@ -137,4 +154,6 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
   .topbar{padding-top:8px}
   .vitals,.enemy{top:60px}
   .pose-status{bottom:6.55rem}
+  .training-card{top:115px;padding:.55rem .68rem}
+  .training-diagrams canvas{height:55px}
 }

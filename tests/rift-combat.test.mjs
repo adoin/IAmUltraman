@@ -133,6 +133,24 @@ test('touching the near surface counts at melee reach, and a detected strike lan
   assert.equal(target.hp,target.maxHp-MOVES.punch.damage);
 });
 
+test('a tutorial target allows real attacks without interfering with the battle or progression',()=>{
+  const {battle,events}=battleOf();
+  battle.start({training:true});
+  battle.setTrainingDistance(3.2);
+  const target=battle.target;
+  assert.equal(battle.act('punch'),true);
+  step(battle,3);
+  assert.ok(events.some(event=>event.type==='hit'&&event.action.kind==='punch'));
+  assert.equal(target.hp,target.maxHp);
+  assert.equal(battle.stats.hits,0);
+  assert.equal(battle.progression.drops.length,0);
+  assert.equal(battle.hp,100);
+  assert.equal(battle.wave,1);
+  battle.start();
+  assert.equal(battle.training,false);
+  assert.ok(battle.rangeTo(battle.target)>MOVES.punch.reach);
+});
+
 test('early pack arrives in groups and a close Burst Seal damages the cluster',()=>{
   const {battle}=battleOf();
   battle.spawnWave();

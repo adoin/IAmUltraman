@@ -76,7 +76,7 @@
           <button data-action="punch" data-side="right"><kbd>X</kbd><span data-copy="rightPunch">右拳</span></button>
           <button data-action="kick" data-side="left"><kbd>C</kbd><span data-copy="leftKick">左踢</span></button>
           <button data-action="kick" data-side="right"><kbd>V</kbd><span data-copy="rightKick">右踢</span></button>
-          <button data-held="guard"><kbd>L</kbd><span data-copy="guard">护盾</span></button>
+          <button id="guard-control" data-held="guard"><kbd>L</kbd><span data-copy="guard">护盾</span></button>
         </div>
         <div class="ranged-controls" aria-label="远程招式">
           <button data-action="pulse"><kbd>1</kbd><span data-copy="pulse">脉冲</span><small></small></button>
@@ -85,6 +85,24 @@
           <button data-action="chain"><kbd>4</kbd><span data-copy="chain">连弧</span><small></small></button>
         </div>
       </div>
+    </section>
+
+    <section class="training-card" id="training-card" hidden aria-labelledby="training-title">
+      <header><span data-copy="training">动作练习</span><strong id="training-progress"></strong></header>
+      <h2 id="training-title" tabindex="-1"></h2>
+      <div class="training-diagrams" id="training-diagrams">
+        <figure>
+          <canvas id="training-prepare" width="192" height="212" aria-hidden="true"></canvas>
+          <figcaption data-copy="trainPrepare">准备</figcaption>
+        </figure>
+        <figure>
+          <canvas id="training-release" width="192" height="212" aria-hidden="true"></canvas>
+          <figcaption id="training-release-label">出手</figcaption>
+        </figure>
+      </div>
+      <p id="training-hint"></p>
+      <p id="training-state" role="status"></p>
+      <button id="training-skip" type="button" data-copy="trainSkip">跳过练习</button>
     </section>
 
     <aside class="preview" id="preview" hidden>
@@ -123,6 +141,10 @@
         <div><dt data-copy="chain">连弧</dt><dd data-copy="chainHelp">胸前一手叠在另一手上方，再轻甩。能量会跳向附近敌人。</dd></div>
       </dl>
       <p class="status" data-copy="cameraHelp">体感只需轻微动作。让肩、髋、膝、脚踝入镜，留出活动空间。</p>
+      <div class="training-replay" id="training-replay" hidden>
+        <button id="training-keyboard" type="button" data-copy="trainKeyboard">按键练习</button>
+        <button id="training-camera" type="button" data-copy="trainCamera">体感练习</button>
+      </div>
     </dialog>
 
     <dialog id="settings" aria-labelledby="settings-title">

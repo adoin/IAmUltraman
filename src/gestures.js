@@ -217,12 +217,15 @@ export class GestureRecognizer {
     const height = origin.y-end.y;
     const loaded = leg ? bend < (easy?154:145) && (joint.y < origin.y+.69 || depth > .17) :
       bend < (easy?151:140) && end.y < origin.y+1.12;
-    if (loaded && !state.locked && !state.ready) state.ready = {time,bend,depth,reach,height};
+    if (loaded && !state.locked) {
+      state.ready ??= {time,lastLoaded:time,bend,depth,reach,height};
+      state.ready.lastLoaded = time;
+    }
     if (!loaded && state.locked && depth < (leg?.22:.2) && end.y > origin.y+(leg?.8:.25)) state.locked = false;
     const ready = state.ready;
     if (!ready) return;
-    if (time-ready.time > 650) {
-      state.ready = loaded ? {time,bend,depth,reach,height} : null;
+    if (time-ready.lastLoaded > 650) {
+      state.ready = null;
       return;
     }
     const thrust = depth-ready.depth > (easy?.13:.21);

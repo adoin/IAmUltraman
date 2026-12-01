@@ -25,6 +25,19 @@ try {
   await waitForArena();
   await capture('landing-desktop');
   await page.locator('#start-keyboard').click();
+  await page.locator('#training-card[data-step="punch"]').waitFor();
+  await capture('training-desktop');
+  await page.keyboard.press('2');
+  await page.getByText('先练当前这一步。').waitFor();
+  for(const [step,key] of [['punch','z'],['kick','v'],['guard','l'],['pulse','1'],['lance','2'],['burst','3'],['chain','4']]){
+    await page.locator(`#training-card[data-step="${step}"]`).waitFor();
+    if(step==='guard'){
+      await page.keyboard.down(key);
+      await page.locator('#training-card[data-step="pulse"]').waitFor();
+      await page.keyboard.up(key);
+    } else await page.keyboard.press(key);
+  }
+  await page.locator('#training-card').waitFor({state:'hidden'});
   assert.equal((await state()).status,'playing');
   assert.equal(await page.locator('#enemy-name').textContent(),'炭岩行者');
   await page.keyboard.press('2');
@@ -58,6 +71,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await capture('landing-mobile');
   await page.locator('#start-keyboard').click();
+  assert.equal(await page.locator('#training-card').isVisible(),false);
   for (const button of await page.locator('.combat-controls button').all()) {
     const box = await button.boundingBox();
     assert.ok(box.x>=0 && box.x+box.width<=390.5,await button.textContent());
@@ -161,7 +175,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('PASS movement, directional hits, empty-screen miss, desktop/mobile upgrade, timeout and final boss rendering');
 
-  const motion=await browser.newPage({viewport:{width:1280,height:800},permissions:['camera']});
+  const motion=await browser.newPage({viewport:{width:390,height:844},permissions:['camera']});
   motion.on('pageerror',error=>errors.push(String(error)));
   await motion.addInitScript(()=>{
     const points=Array.from({length:33},()=>({x:0,y:0,z:0,visibility:.9,presence:.9}));
@@ -192,7 +206,24 @@ try {
   });
   await motion.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
   await motion.locator('#start-camera').click({timeout:60000});
+  await motion.locator('#training-card[data-step="punch"]').waitFor();
   await motion.waitForFunction(()=>window.motionFrames>=3);
+  if(artifactDir) await motion.screenshot({path:path.join(artifactDir,'training-motion-mobile.png')});
+  const tutorialFrame=await motion.evaluate(()=>{
+    Object.assign(window.motionFixture[15],{x:.37,y:.37,z:-.01});
+    return window.motionFrames;
+  });
+  await motion.waitForFunction(previous=>window.motionFrames>=previous+3,tutorialFrame);
+  await motion.evaluate(()=>Object.assign(window.motionFixture[15],{x:.30,y:.46,z:-.10}));
+  await motion.locator('#training-card[data-step="kick"]').waitFor();
+  await motion.locator('#training-skip').click();
+  await motion.locator('#training-card').waitFor({state:'hidden'});
+  await motion.setViewportSize({width:1280,height:800});
+  const resetFrame=await motion.evaluate(()=>{
+    Object.assign(window.motionFixture[15],{x:.29,y:.59,z:0});
+    return window.motionFrames;
+  });
+  await motion.waitForFunction(previous=>window.motionFrames>=previous+3,resetFrame);
   const frame=await motion.evaluate(async()=>{
     const {battle}=await import(document.querySelector('script[type=module]').src);
     window.motionBattle=battle;
@@ -210,7 +241,7 @@ try {
   await motion.waitForFunction(()=>window.motionBattle.stats.hits===1);
   assert.deepEqual(await motion.evaluate(()=>window.motionBattle.player),{x:0,depth:0});
   assert.deepEqual(errors,[]);
-  console.log('PASS camera input hits a visible surface without moving the player during the strike');
+  console.log('PASS camera practice advances from an observed punch, skips to combat, and hits without walking');
 } finally {
   await browser.close();
 }

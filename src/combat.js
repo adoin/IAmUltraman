@@ -56,6 +56,7 @@ export class BattleEngine {
   }
 
   reset() {
+    this.training = false;
     this.progression = new Progression(this.onEvent,this.random);
     this.time = 0;
     this.wave = 0;
@@ -78,10 +79,23 @@ export class BattleEngine {
     this.stats = {kills:0,hits:0,blocked:0,dodged:0};
   }
 
-  start() {
+  start({training=false}={}) {
     this.reset();
+    this.training = training;
     this.status = 'playing';
     this.spawnWave();
+  }
+
+  setTrainingDistance(distance) {
+    const target = this.enemies[0];
+    if (!this.training || !target) return;
+    target.x = this.player.x;
+    target.distance = this.player.depth+distance;
+    this.action = null;
+    this.cooldowns = {};
+    this.guardReadyAt = this.time;
+    this.energy = this.progression.maxShield;
+    this.progression.mana = this.progression.maxMana;
   }
 
   spawnWave() {
@@ -204,6 +218,10 @@ export class BattleEngine {
       this.onEvent({type:'miss',action});
       return;
     }
+    if (this.training) {
+      this.onEvent({type:'hit',action,enemy:target,damage:move.damage,critical:false});
+      return;
+    }
 
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0) continue;
@@ -264,7 +282,7 @@ export class BattleEngine {
       return;
     }
     this.time += dt;
-    this.movePlayer(dt);
+    if (!this.training) this.movePlayer(dt);
     progress.mana = Math.min(progress.maxMana,progress.mana+progress.regen*dt);
     const rate = this.guard ? -19 : 15+progress.ranks.aegis*1.5;
     this.energy = clamp(this.energy+rate*dt,0,progress.maxShield);
@@ -289,6 +307,7 @@ export class BattleEngine {
       }
     }
 
+    if (this.training) return;
     for (const enemy of this.enemies) if (enemy.hp>0) this.updateBurn(enemy);
     const alive = this.enemies.filter(enemy => enemy.hp>0);
     if (alive.length && this.time>=progress.wardAt) {

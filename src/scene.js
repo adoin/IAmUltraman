@@ -283,6 +283,7 @@ export class BattleScene {
     const {root,mixer,shadow,marker} = actor;
     const time = this.battle.time;
     const elapsed = time-(enemy.deadAt ?? time);
+    root.scale.setScalar(CREATURES[enemy.kind].height*(this.battle.training?.8:1));
     root.position.set(enemy.x,enemy.hp ? 0 : -Math.min(.47,elapsed*.49),worldZ(enemy.distance));
     const angle = Math.atan2(this.battle.eyeX-enemy.x,enemy.distance-this.battle.player.depth);
     root.rotation.y = angle;
@@ -498,7 +499,8 @@ export class BattleScene {
     const focus = motionView ? .62 : distance<5 && height>4 ? 2.25 : 1.71-nearSmall*1.58;
     this.focusY = THREE.MathUtils.lerp(this.focusY??1.71,focus,1-Math.exp(-dt*3.2));
     this.camera.lookAt(player.x+this.battle.lean*.39,this.focusY,worldZ(player.depth)-8.6);
-    this.selection = this.battle.status==='playing' ? this.aimAt(point,tolerance).target : null;
+    this.selection = this.battle.status==='playing' ?
+      (this.battle.training ? nearest : this.aimAt(point,tolerance).target) : null;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
     if (motionView && (!this.battle.action || this.battle.action.prepared)) this.animateTrackedViewmodel(tracking,dt);
