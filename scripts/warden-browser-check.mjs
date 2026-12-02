@@ -30,17 +30,8 @@ export async function checkWardenImpact(browser,url,artifacts) {
     });
     await capture('warden-back');
     for(const [kind,key] of [['punch','z'],['kick','v'],['pulse','1'],['lance','2'],['burst','3'],['chain','4']]){
-      const aim=await page.evaluate(()=>{
-        const {battle,scene}=window.wardenCheck;
-        const enemy=battle.enemies[0];
-        enemy.distance=3.1;
-        const actor=scene.actors.get(enemy.id);
-        const p=actor.source.hitBounds.getCenter(scene.camera.position.clone());
-        actor.root.localToWorld(p).project(scene.camera);
-        const rect=scene.canvas.getBoundingClientRect();
-        return [rect.x+(1+p.x)*rect.width/2,rect.y+(1-p.y)*rect.height/2];
-      });
-      await page.mouse.move(...aim);
+      await page.evaluate(()=>{window.wardenCheck.battle.enemies[0].distance=3.1;});
+      await page.mouse.move(20,180);
       await page.keyboard.press(key);
       await page.waitForFunction(kind=>{
         const {battle,hits}=window.wardenCheck,hit=hits.find(e=>e.move===kind);
@@ -57,20 +48,13 @@ export async function checkWardenImpact(browser,url,artifacts) {
     }
     const stats=await page.evaluate(()=>window.wardenCheck.hits);
     for(const kind of ['chain','burst']) assert.ok(new Set(stats.filter(h=>h.move===kind).map(h=>h.id)).size>=2);
-    // Empty space is still a miss when using precise aim.
+    // Switching recognition precision does not introduce a manual aiming requirement.
     await page.locator('#settings-open').click();
     await page.locator('#lenient').uncheck();
     await page.keyboard.press('Escape');
     await page.waitForFunction(()=>window.wardenCheck.battle.active);
-    await page.mouse.move(8,80);
-    await page.waitForFunction(()=>!document.querySelector('#reticle').classList.contains('locked'));
-    await page.keyboard.press('x');
-    await page.waitForFunction(()=>window.wardenCheck.misses>0);
-    assert.equal(await page.evaluate(()=>window.wardenCheck.hits.length),stats.length);
-    await page.locator('#settings-open').click();
-    await page.locator('#lenient').check();
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(()=>window.wardenCheck.battle.active);
+    await page.mouse.move(8,80);await page.keyboard.press('x');
+    await page.waitForFunction(n=>window.wardenCheck.hits.length>n,stats.length);
     await page.setViewportSize({width:860,height:840});
     await page.evaluate(()=>{
       const run=window.wardenCheck,b=run.battle;
@@ -84,6 +68,7 @@ export async function checkWardenImpact(browser,url,artifacts) {
       run.hits.length=0;run.misses=0;
     });
     await page.locator('button[data-lane="-1"]').click();
+    await page.waitForFunction(()=>window.wardenCheck.battle.player.lane===-1);
     await page.mouse.move(272,355);
     await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='霜瓷斥候');
     await capture('frost-close-lock');
@@ -99,6 +84,6 @@ export async function checkWardenImpact(browser,url,artifacts) {
     assert.ok(await page.evaluate(()=>window.wardenCheck.hits.every(h=>h.id===window.wardenCheck.frost.id)&&window.wardenCheck.misses===0));
     console.log('PASS left lane Frost Skipper with offset aim, six HUD attacks and keyboard melee');
     assert.deepEqual(errors,[]);
-    console.log('PASS Warden front/back, six contact effects, area hits, chain jumps and clean misses');
+    console.log('PASS Warden front/back, six contact effects, area hits, chain jumps and automatic contacts');
   } finally {await page.close();}
 }

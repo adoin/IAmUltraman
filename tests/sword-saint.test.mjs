@@ -78,6 +78,8 @@ test('finger classifier distinguishes two extended fingers from an open palm or 
 test('web hero includes head-bound golden eye surfaces and the approved rigged pose clips',async()=>{
   const bytes=await readFile(new URL('../public/models/heroes/sword-saint.glb',import.meta.url));
   const g=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+  const joints=g.skins[0].joints.map(i=>g.nodes[i].name);
+  for(const side of ['L','R'])for(const part of ['Wrist','Thigh','Shin','Ankle'])assert.ok(joints.includes(part+side));
   for(const eye of ['EyeLightL','EyeLightR']){
     const node=g.nodes.find(n=>n.name===eye);assert.ok(g.skins[node.skin]);
     assert.ok(g.meshes[node.mesh].primitives[0].attributes.WEIGHTS_0!==undefined);

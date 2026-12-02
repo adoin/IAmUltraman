@@ -25,8 +25,8 @@ test('small mirrored punch and kick motions return their correct side without a 
     assert.equal(punched.action,'punch');
     assert.equal(punched.side,side);
     assert.ok(punched.limbs[side].hand.depth>.2);
-    assert.equal(punched.lane,0);
-    assert.ok(left ? punched.aim.x>.5 : punched.aim.x<.5);
+    assert.equal(punched.horizontal,0);
+    assert.ok(punched.pose.bones[left?'ForeL':'ForeR']);
     assert.equal(punch.update(bent,220).action,null);
 
     const kick = new GestureRecognizer();
@@ -39,8 +39,8 @@ test('small mirrored punch and kick motions return their correct side without a 
     assert.equal(out.action,'kick');
     assert.equal(out.side,side);
     assert.ok(out.limbs[side].foot.depth>.3);
-    assert.equal(out.lane,0);
-    assert.ok(out.aim.y>punched.aim.y);
+    assert.equal(out.horizontal,0);
+    assert.ok(out.pose.bones[left?'ShinL':'ShinR']);
     assert.equal(kick.update(raised,220).action,null);
   }
 });
@@ -104,37 +104,34 @@ test('partial frames restrict only the unavailable limbs and losing the subject 
   assert.equal(gestures.update(body,400).action,null);
 });
 
-test('body framing picks mirrored lanes with dwell, and scale does not create depth movement',()=>{
-  const recognizer=new GestureRecognizer();
-  assert.equal(recognizer.update(neutral(),100).lane,0);
-  const left=neutral().map(({x,y,z})=>point(x+.17,y,z));
-  assert.equal(recognizer.update(left,175).lane,null);
-  const shifted=recognizer.update(left,335);
-  assert.equal(shifted.lane,-1);
-  assert.equal(shifted.dodge,0);
-  const closer=neutral().map(({x,y,z})=>point(.5+(x-.5)*1.2,.4+(y-.4)*1.2,z));
-  recognizer.update(closer,400);
-  const center=recognizer.update(closer,560);
-  assert.equal(center.lane,0);
-  assert.equal(center.dodge,0);
-  assert.equal('moveDepth' in center,false);
+test('mirrored camera position is continuous, absolute, independent of distance, and survives loss of landmarks',()=>{
+  const r=new GestureRecognizer();
+  const at=(center,scale)=>neutral().map(p=>point(center+(p.x-.5)*scale,.5+(p.y-.5)*scale,p.z*scale));
+  for(const [i,x] of [.50,.51,.67,.74,.90].entries()){
+    const expected=Math.max(-1,(.5-x)/.38);
+    assert.ok(Math.abs(r.update(at(x,1),i*70).horizontal-expected)<1e-6);
+  }
+  assert.equal(r.update(null,440).horizontal,null);
+  for(const size of [.56,1.45])assert.ok(Math.abs(r.update(at(.68,size),560).horizontal+.18/.38)<1e-6);
+  const partial=at(.95,1);partial[11].visibility=partial[23].visibility=0;
+  assert.equal(r.update(partial,700).horizontal,-1);
 });
 
 test('head movement triggers only a single dodge without changing lane',()=>{
   const recognizer=new GestureRecognizer();
   const body=neutral().map(({x,y,z})=>point(x-.17,y,z));
   recognizer.update(body,100);
-  assert.equal(recognizer.update(body,260).lane,1);
+  assert.equal(recognizer.update(body,260).horizontal.toFixed(3),(.17/.38).toFixed(3));
   body[0].x-=.075;
   const dodge=recognizer.update(body,320);
   assert.equal(dodge.dodge,1);
-  assert.equal(dodge.lane,1);
+  assert.equal(dodge.horizontal.toFixed(3),(.17/.38).toFixed(3));
   assert.equal(recognizer.update(body,450).dodge,0);
   body[0].x+=.075;
   recognizer.update(body,520);
   body[0].x+=.075;
   assert.equal(recognizer.update(body,580).dodge,-1);
-  assert.equal(recognizer.update(body,740).lane,1);
+  assert.equal(recognizer.update(body,740).horizontal.toFixed(3),(.17/.38).toFixed(3));
 });
 
 test('shifting shoulders under a still head does not trigger a dodge',()=>{

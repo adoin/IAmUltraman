@@ -74,10 +74,6 @@ meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
   color:var(--danger);background:#221b17e8;border:1px solid #ffb88681;border-radius:4px;
   font-weight:800;padding:.46rem .85rem;font-size:clamp(.75rem,1.8vw,1rem);
 }
-.reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:21px;height:21px;border:1px solid #e3ffe292;border-radius:50%;display:grid;place-items:center}
-.reticle i{width:3px;height:3px;border-radius:50%;background:#f1ffe9}
-.reticle.locked{color:var(--mint);border-color:currentColor;box-shadow:0 0 0 2px #24392e99}
-.reticle.locked i{background:currentColor}
 .feedback{position:absolute;top:56%;width:100%;text-align:center;font-size:clamp(.92rem,2vw,1.3rem);font-weight:850;color:#d0ffe3}
 .pickup-feed{position:absolute;left:clamp(14px,3vw,42px);top:44%;max-width:min(37vw,230px);color:#e0beff;font-size:.82rem;font-weight:750}
 .pose-status{position:absolute;bottom:10.6rem;left:50%;transform:translateX(-50%);width:min(78vw,310px);text-align:center;font-size:.87rem;color:var(--mint)}

@@ -1,5 +1,7 @@
 # 裂域回响 美术
 
+体感姿态用每段肢体的方向驱动骨骼，保留角色自身的骨长。机甲肩甲独立于上臂，剑圣长袍下摆的蒙皮同时受两腿影响。摄像头的横向站位只控制角色在场地上的位置。
+
 机甲守门人由两张独立的正交参考图生成。前视图的青色目镜和后视图的封闭头甲分别放入 Tripo 的「前」「后」槽。使用 Blender 运行 `blender -b --factory-startup -P art/rig_warden.py -- <原始GLB> 90` 可重建网页用蒙皮模型。拳与脚的落点分别绑定到左右掌骨和足骨。[前视图](concepts/warden-front.png) · [后视图](concepts/warden-back.png) · [Tripo 原始模型](https://studio.tripo3d.com/workspace/generate/58dd37a7-3b1a-47c9-84ab-45a31cbb7ac9)
 
 剑圣的定稿在 `concepts/sword-saint.png`，修正手势后的 Tripo 高模在 `models/sword-saint.glb`。用 Blender 运行 `blender -b --factory-startup -P art/rig_sword_saint.py` 可生成网页用的蒙皮模型和技能动作。左右眼睑的发光网格跟随场内角色的头骨，万剑归宗时点亮。

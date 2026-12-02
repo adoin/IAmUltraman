@@ -4,7 +4,6 @@ import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
 import {GameAudio} from './game-audio.js';
 import {initLanguageUI,t} from './i18n.js';
-import {CENTER_AIM,limitAim} from './targeting.js';
 import {DRAFT_TIME,MANA_COST} from './progression.js';
 import {UpgradeGestureHold} from './upgrade-gestures.js';
 import {TRAINING_STEPS,SWORD_TRAINING,drawTrainingPose} from './training.js';
@@ -28,7 +27,6 @@ const keyMoves = {
 };
 const laneKeys = {KeyA:-1,KeyS:0,KeyD:1};
 const dodgeKeys = {KeyQ:-1,KeyE:1};
-const aimKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
 export let scene;
 let mode = 'keyboard';
 let loaded = false;
@@ -48,25 +46,14 @@ let transient = null;
 let hitUntil = 0;
 let firstFrame;
 let loadPending = null;
-let aim = CENTER_AIM;
-let assistedAim = false;
-let controlAim = null;
 let heldChoice = {index:-1,progress:0};
 let pickupNotice = null;
 let training = null;
 let trainingSteps=TRAINING_STEPS;
-let poseLane = null;
 const TRAINING_PREFIX = 'rift-training-v1-';
 
-function aimTolerance() { return assistedAim ? (recognizer.mode==='forgiving'?.13:.08) : .012; }
-
-function targeting(kind,controls) {
-  return {kind,controls,forgiving:battle.hero==='warden' && recognizer.mode==='forgiving'};
-}
-
-function actAt(kind,side,prepared=false,controls=false) {
+function actAt(kind,side,prepared=false) {
   if (!battle.active || !scene) return false;
-  controlAim=controls?kind:null;
   if (kind==='rain' && battle.intent===0) {
     transient={key:'needIntent',until:battle.time+1};
     return false;
@@ -77,10 +64,8 @@ function actAt(kind,side,prepared=false,controls=false) {
       training.tryCurrent = true;
       return false;
     }
-    return battle.act(kind,side,prepared,{target:battle.target,point:CENTER_AIM});
   }
-  const sight=scene.aimAt(aim,aimTolerance(),targeting(kind,controls));
-  return battle.act(kind,side,prepared,sight);
+  return battle.act(kind,side,prepared,scene.autoTarget(kind));
 }
 
 export const battle = new BattleEngine(event => {
@@ -156,16 +141,12 @@ const pose = new PoseService({
     const previous = tracking;
     const signs=battle.hero==='saint'?(data.handPoints??[]).map(p=>swordHand(p,data.width,data.height)):null;
     const allowRain=battle.intent>0 && battle.cooldown('rain')===0 && (!training || trainingSteps[training.index].id==='rain');
-    tracking = recognizer.update(data.points,data.time,data.width,data.height,signs,allowRain);
+    tracking = recognizer.update(data.points,data.time,data.width,data.height,signs,allowRain,data.worldPoints);
     if (tracking.dodge && (!training || trainingSteps[training.index].id==='dodge')) requestDodge(tracking.dodge);
-    if (!training && tracking.lane!==null && tracking.lane!==poseLane && battle.setLane(tracking.lane)) poseLane = tracking.lane;
+    battle.followCamera(tracking.horizontal);
     if (tracking.armed && !previous?.armed) audio.play('seal');
     setDefense();
     if (!tracking.action) return;
-    if (!training) {
-      aim = tracking.aim;
-      assistedAim = true;
-    }
     if (!actAt(tracking.action,tracking.side,true)) {
       if (MOVES[tracking.action].cooldown && battle.cooldown(tracking.action)>0) {
         transient = {raw:t(tracking.action)+' '+battle.cooldown(tracking.action).toFixed(1)+'s',until:battle.time+.6};
@@ -200,7 +181,7 @@ function selectHero(hero) {
   document.querySelector('.sword-guide').hidden=!saint;
   for (const row of document.querySelectorAll('.guide-list:first-of-type > div')) {
     const key=row.querySelector('dt').dataset.copy;
-    row.hidden=saint && !['move','aim','loot'].includes(key);
+    row.hidden=saint && !['move','autoTarget','loot'].includes(key);
   }
   const lead=document.querySelector('.lead');
   lead.dataset.copy=saint?'saintLead':'lead';
@@ -244,14 +225,9 @@ function updateHUD() {
   setText($('xp-value'),progress.experience+' / '+progress.goal);
   setText($('wave'),training ? t('training') : battle.wave>WAVES.length ? `${t('endless')} · ${t('wave')} ${battle.wave}` :
     `${t('wave')} ${battle.wave} / ${WAVES.length}`);
-  setText($('enemy-name'),training ? t('trainingTarget') : target?t(target.kind):t(alive?'aimAtCreature':'clear'));
+  setText($('enemy-name'),training ? t('trainingTarget') : target?t(target.kind):t('clear'));
   $('enemy-hp').value = target ? target.hp/target.maxHp*100 : 0;
   setText($('remaining'),training?'':`${t('remaining')} ${alive}`);
-  const reticle = $('reticle');
-  const sight=scene?.selectionPoint??aim;
-  reticle.style.left = sight.x*100+'%';
-  reticle.style.top = sight.y*100+'%';
-  reticle.classList.toggle('locked',!!target);
   $('threat').hidden = !enemyAttacker;
   if (enemyAttacker) {
     const warning = t(enemyAttacker.attack.kind);
@@ -285,6 +261,7 @@ function updateHUD() {
     if (display) setText(display,left>0?left.toFixed(1)+'s':kind==='rain'?battle.intent+' × 10':cost?cost+' '+t('mana'):'');
   }
   for (const button of laneButtons) {
+    button.hidden=mode!=='keyboard';
     button.setAttribute('aria-pressed',String(Number(button.dataset.lane)===battle.player.lane));
     button.setAttribute('aria-disabled',String(!!training||!battle.active||battle.dodging));
   }
@@ -414,7 +391,6 @@ function releaseInputs() {
   keys.clear();
   pointers.clear();
   tracking = null;
-  poseLane = null;
   recognizer.reset();
   battle.guardHeld = false;
   battle.guardQueued = false;
@@ -448,9 +424,6 @@ function stopMedia(message) {
 
 function enterBattle({forceTraining=false,skipTraining=false}={}) {
   started = true;
-  aim = CENTER_AIM;
-  controlAim=null;
-  assistedAim = false;
   manualPause = false;
   trackingAt = performance.now();
   videoTime = -1;
@@ -463,7 +436,8 @@ function enterBattle({forceTraining=false,skipTraining=false}={}) {
   $('pause').hidden = false;
   const group = trainingGroup();
   training = !skipTraining && (forceTraining || !trainingCompleted(group)) ? {index:0,group} : null;
-  battle.start({training:!!training});
+  const carry=skipTraining && mode!=='keyboard'?{x:battle.player.x,destinationX:battle.destinationX}:{};
+  battle.start({training:!!training,...carry});
   if (training) prepareTrainingStep();
   syncPause();
   showPreview();
@@ -639,26 +613,12 @@ $('upgrade-dialog').addEventListener('cancel',event=>event.preventDefault());
 for (const button of upgradeButtons) {
   button.addEventListener('click',()=>battle.progression.choose(Number(button.dataset.upgrade)));
 }
-function pointerAim(event) {
-  if (!battle.active || training) return;
-  controlAim=null;
-  const bounds = $('game').getBoundingClientRect();
-  aim = {x:limitAim((event.clientX-bounds.left)/bounds.width),y:limitAim((event.clientY-bounds.top)/bounds.height)};
-  assistedAim = false;
-}
-$('game').addEventListener('pointermove',pointerAim);
-$('game').addEventListener('pointerdown',pointerAim);
 $('game').addEventListener('click',event => {
   if (event.pointerType==='touch') return;
   if (actAt('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
 });
 for (const button of moveButtons) {
-  const kind=button.dataset.action;
-  for (const type of ['pointerenter','focus']) button.addEventListener(type,()=>{controlAim=kind;});
-  for (const type of ['pointerleave','blur']) button.addEventListener(type,()=>{
-    if(controlAim===kind) controlAim=null;
-  });
-  button.addEventListener('click',() => actAt(kind,button.dataset.side,false,true));
+  button.addEventListener('click',()=>actAt(button.dataset.action,button.dataset.side));
 }
 for (const button of laneButtons) {
   button.addEventListener('click',()=>battle.setLane(Number(button.dataset.lane)));
@@ -711,11 +671,11 @@ window.addEventListener('keydown',event => {
   if (!battle.active) return;
   if (Object.hasOwn(laneKeys,event.code)) {
     event.preventDefault();
-    if (!event.repeat) battle.setLane(laneKeys[event.code]);
+    if (mode==='keyboard' && !event.repeat) battle.setLane(laneKeys[event.code]);
   } else if (Object.hasOwn(dodgeKeys,event.code)) {
     event.preventDefault();
     if (!event.repeat) requestDodge(dodgeKeys[event.code]);
-  } else if (event.code==='KeyL' || aimKeys.includes(event.code)) {
+  } else if (event.code==='KeyL') {
     event.preventDefault();
     keys.add(event.code);
     setDefense();
@@ -746,21 +706,15 @@ function frame(now) {
   const dt = Math.min(.08,elapsed);
   firstFrame = now;
   if (tracking && now-trackingAt>480) {
+    if(mode!=='keyboard')battle.followCamera(null);
     tracking = null;
     recognizer.reset();
     setDefense();
   }
-  if (!training && battle.active && aimKeys.some(key=>keys.has(key))) {
-    controlAim=null;
-    const dx = Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
-    const dy = Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
-    aim = {x:limitAim(aim.x+dx*dt*.76),y:limitAim(aim.y+dy*dt*.76)};
-    assistedAim = false;
-  }
   battle.update(battle.progression.draft?elapsed:dt);
   advanceTraining(dt);
   sendVideoFrame(now);
-  scene?.render(dt,tracking,aim,aimTolerance(),mode!=='keyboard',targeting(controlAim,!!controlAim));
+  scene?.render(dt,tracking,mode!=='keyboard');
   updateHUD();
   requestAnimationFrame(frame);
 }

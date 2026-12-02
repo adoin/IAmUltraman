@@ -53,7 +53,8 @@ for side,sign in [('L',-1),('R',1)]:
     def at(x,y,z):return (sign*x*half,y,z)
     shoulder,elbow,wrist,palm=at(.56,0,.807),at(.77,.002,.650),at(.93,.016,.525),at(.94,.026,.488)
     hip,knee,ankle,toe=at(.28,0,.53),at(.41,.014,.299),at(.49,-.012,.095),at(.50,.05,.043)
-    specs.extend([('Upper'+side,shoulder,elbow,'Torso'),('Fore'+side,elbow,wrist,'Upper'+side),
+    specs.extend([('Shoulder'+side,shoulder,elbow,'Torso'),
+                  ('Upper'+side,shoulder,elbow,'Torso'),('Fore'+side,elbow,wrist,'Upper'+side),
                   ('Palm'+side,palm,at(.94,.032,.455),'Fore'+side),
                   ('Thigh'+side,hip,knee,'Pelvis'),('Shin'+side,knee,ankle,'Thigh'+side),
                   ('Toe'+side,toe,at(.50,.085,.036),'Shin'+side)])
@@ -86,7 +87,13 @@ for vertex in mesh.data.vertices:
         if pt.z>.835 and spread<.32:names.append('Helmet')
     weights=sorted([(1/(.0008+segment_distance(pt,*segments[name]))**2.5,name) for name in names],reverse=True)[:3]
     total=sum(w for w,_ in weights)
-    for w,name in weights:groups[name].add([vertex.index],w/total,'REPLACE')
+    # The broad pauldrons float above the shoulder joint. They lift only slightly
+    # even when the arm rotates overhead; blend the rim into the upper arm.
+    cap=min(1,max(0,(pt.z-.755)/.056))*min(1,max(0,(spread-.31)/.29)) if pt.z<.925 else 0
+    if names==['Helmet']:cap=0
+    if cap:groups['Shoulder'+side].add([vertex.index],cap,'REPLACE')
+    for w,name in weights:
+        if cap<1:groups[name].add([vertex.index],(1-cap)*w/total,'REPLACE')
 mod=mesh.modifiers.new('Articulated armor','ARMATURE')
 mod.object=rig
 mesh.parent=rig

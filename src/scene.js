@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,CREATURES,MOVES} from './combat.js';
-import {limitAim,resolveAttackTarget} from './targeting.js';
+import {chooseCombatTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
 import {Warden} from './warden.js';
 import {wardenLaunch,wardenHit} from './warden-effects.js';
@@ -13,6 +13,11 @@ const random = i => ((Math.sin(i*78.233)*43758.5453)%1+1)%1;
 const standard = (color,roughness=.72,metalness=.18) => new THREE.MeshStandardMaterial({color,roughness,metalness});
 const lightMaterial = color => new THREE.MeshBasicMaterial({color,toneMapped:false});
 const modelURL = name => new URL('../public/models/creatures/'+name+'.glb',import.meta.url).href;
+function heroURL(name) {
+  const url=new URL('../public/models/heroes/'+name+'.glb',import.meta.url);
+  url.search=new URL(import.meta.url).search;
+  return url.href;
+}
 const worldZ = depth => ARENA.eyeOrigin-depth;
 
 export class BattleScene {
@@ -22,8 +27,6 @@ export class BattleScene {
     this.clock = 0;
     this.models = new Map();
     this.actors = new Map();
-    this.hitRay = new THREE.Raycaster();
-    this.ndc = new THREE.Vector2();
     this.selection = null;
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.effects = [];
@@ -167,8 +170,8 @@ export class BattleScene {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    const saint=loader.loadAsync(new URL('../public/models/heroes/sword-saint.glb',import.meta.url).href);
-    const mech=loader.loadAsync(new URL('../public/models/heroes/warden.glb',import.meta.url).href);
+    const saint=loader.loadAsync(heroURL('sword-saint'));
+    const mech=loader.loadAsync(heroURL('warden'));
     const [heroAsset,wardenAsset]=await Promise.all([saint,mech,Promise.all(Object.keys(CREATURES).map(async kind => {
       const asset = await loader.loadAsync(modelURL(kind));
       asset.hitBounds = new THREE.Box3().setFromObject(asset.scene);
@@ -291,70 +294,45 @@ export class BattleScene {
     if(age>=.33)actor.reaction=null;
   }
 
-  aimAt(point,tolerance=0,{kind,forgiving=false,controls=false}={}) {
-    this.camera.updateMatrixWorld();
-    this.hitRay.setFromCamera(this.ndc.set(point.x*2-1,1-point.y*2),this.camera);
-    const candidates = [];
-    for (const enemy of this.battle.enemies) {
-      const actor = this.actors.get(enemy.id);
-      if (!actor || enemy.hp<=0) continue;
-      actor.root.updateMatrixWorld();
-      const box = actor.source.hitBounds.clone().applyMatrix4(actor.root.matrixWorld);
-      const center = box.getCenter(v());
-      if (center.z>=this.camera.position.z) continue;
-      const {min,max} = box;
-      const bounds = {left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
-      for (const x of [min.x,max.x]) for (const y of [min.y,max.y]) for (const z of [min.z,max.z]) {
-        const projected = v(x,y,z).project(this.camera);
-        const px = .5+projected.x*.5, py = .5-projected.y*.5;
-        bounds.left = Math.min(bounds.left,px);
-        bounds.right = Math.max(bounds.right,px);
-        bounds.top = Math.min(bounds.top,py);
-        bounds.bottom = Math.max(bounds.bottom,py);
-      }
-      if (bounds.left>1 || bounds.right<0 || bounds.top>1 || bounds.bottom<0) continue;
-      const contact = this.hitRay.ray.intersectBox(box,v());
-      const depth = this.camera.position.distanceTo(contact??center);
-      if (CREATURES[enemy.kind].height<1.7 && this.battle.rangeTo(enemy)<4.8) bounds.top -= .10;
+  autoTarget(kind) {
+    const candidates=[];
+    for(const enemy of this.battle.enemies){
+      if(enemy.hp<=0) continue;
+      const actor=this.actors.get(enemy.id);
+      if(!actor) continue;
+      // Use simulation coordinates even if the camera or the rendered hit reaction is in flight.
+      const rotation=Math.atan2(this.battle.player.x-enemy.x,enemy.distance);
+      const orientation=new THREE.Quaternion().setFromAxisAngle(v(0,1,0),rotation);
+      const scale=CREATURES[enemy.kind].height*(this.battle.training?.8:1);
+      const transform=new THREE.Matrix4().compose(v(enemy.x,0,worldZ(enemy.distance)),orientation,v(scale,scale,scale));
+      const box=actor.source.hitBounds.clone().applyMatrix4(transform);
+      const center=box.getCenter(v());
       const near=box.clampPoint(v(this.battle.player.x,center.y,ARENA.eyeOrigin),v());
-      const surfaceRange=Math.hypot(near.x-this.battle.player.x,near.z-ARENA.eyeOrigin);
-      candidates.push({enemy,bounds,box,center,contact,depth,near,surfaceRange,centerRange:this.battle.rangeTo(enemy)});
+      candidates.push({enemy,near,centerRange:this.battle.rangeTo(enemy),
+        surfaceRange:Math.hypot(near.x-this.battle.player.x,near.z-ARENA.eyeOrigin)});
     }
-    const melee=kind==='punch'||kind==='kick';
-    const reach=MOVES[kind]?.reach??Infinity;
-    const {match,automatic}=resolveAttackTarget(point,candidates,tolerance,{forgiving,controls,preferred:this.lastAimed,
-      reach,melee,closeReach:MOVES.kick.reach});
-    if (!match) return {target:null,point,contact:null};
-    const assistRay = new THREE.Ray(this.camera.position,match.center.clone().sub(this.camera.position).normalize());
-    let hit = match.contact??assistRay.intersectBox(match.box,v())??match.center;
-    if (forgiving && melee && match.surfaceRange<=reach &&
-        Math.hypot(hit.x-this.battle.player.x,hit.z-ARENA.eyeOrigin)>reach) hit=match.near;
-    const {enemy} = match;
-    let landing=point;
-    if (automatic || !match.contact || hit===match.near) {
-      const projected=hit.clone().project(this.camera);
-      landing={x:limitAim(.5+projected.x*.5),y:limitAim(.5-projected.y*.5)};
-    }
-    return {target:enemy,point:landing,automatic,contact:{x:hit.x-enemy.x,y:hit.y,z:hit.z-worldZ(enemy.distance)}};
+    const candidate=chooseCombatTarget(candidates,kind==='kick'||kind==='punch');
+    if(!candidate)return {target:null,contact:null};
+    const {enemy,near}=candidate;
+    return {target:enemy,contact:{x:near.x-enemy.x,y:near.y,z:near.z-worldZ(enemy.distance)}};
   }
 
   impactPoint(action) {
-    const {target,contact,point} = action;
-    if (target) return v(target.x+(contact?.x??0),contact?.y??CREATURES[target.kind].height*.55,
+    const {target,contact}=action;
+    if(target)return v(target.x+(contact?.x??0),contact?.y??CREATURES[target.kind].height*.55,
       worldZ(target.distance)+(contact?.z??0));
-    const screen = point??{x:.5,y:.5};
-    this.hitRay.setFromCamera(this.ndc.set(screen.x*2-1,1-screen.y*2),this.camera);
-    return this.hitRay.ray.at(Math.min(14,MOVES[action.kind].reach),v());
+    return v(this.battle.eyeX,1.3,worldZ(Math.min(14,MOVES[action.kind].reach)));
   }
 
   event(event) {
     const {action,enemy,attack,type,item} = event;
     if (type==='wave' && event.wave===1) {
       this.sword?.reset();
+      this.warden?.driver.reset();
       for(const actor of this.actors.values())actor.reaction=null;
       for (const effect of this.effects) effect.age=effect.life;
     }
-    if (type==='wave') this.lastAimed=null;
+
     if (action && MOVES[action.kind]?.sword) {
       this.sword?.event(event);
       return;
@@ -445,7 +423,7 @@ export class BattleScene {
     }});
   }
 
-  render(dt,tracking,point,tolerance,motionView,targeting={}) {
+  render(dt,tracking,motionView) {
     const activeDt = this.battle.active ? dt : 0;
     this.clock += this.battle.paused ? 0 : dt;
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
@@ -486,7 +464,8 @@ export class BattleScene {
     if (playing) {
       const narrow=this.camera.aspect<.88;
       const shoulder=narrow ? .77 : 1.30;
-      const eye=this.cameraLaneX+shoulder+dodgeOffset*.15;
+      const follow=this.cameraLaneX*(narrow?.88:.68);
+      const eye=follow+shoulder+dodgeOffset*.15;
       this.camera.position.set(eye,narrow?2.24:2.16,ARENA.eyeOrigin+(narrow?4.45:4.12));
       if (!comfort) this.camera.position.y+=this.kickback*.18*Math.sin(this.clock*51);
       const focusDepth=THREE.MathUtils.clamp(nearest?.distance??8,ARENA.clearance,11);
@@ -494,20 +473,18 @@ export class BattleScene {
       const blend=1-Math.exp(-dt*5.8);
       this.focusY=THREE.MathUtils.lerp(this.focusY??focusHeight,focusHeight,blend);
       this.focusDepth=THREE.MathUtils.lerp(this.focusDepth??focusDepth,focusDepth,blend);
-      this.camera.lookAt(this.cameraLaneX+.035,this.focusY,worldZ(this.focusDepth));
+      this.camera.lookAt(this.cameraLaneX*.94+.035,this.focusY,worldZ(this.focusDepth));
     } else {
       this.camera.position.set(0,1.68,ARENA.eyeOrigin);
       this.camera.lookAt(0,1.65,ARENA.eyeOrigin-8.6);
     }
     this.camera.updateMatrixWorld();
-    const sight=playing && !this.battle.training ? this.aimAt(point,tolerance,targeting) : null;
-    this.selection=this.battle.training && playing ? nearest : sight?.target??null;
-    this.selectionPoint=sight?.point??point;
-    if (sight?.target && !sight.automatic && !targeting.controls) this.lastAimed=sight.target;
+    const activeTarget=this.battle.action?.target;
+    this.selection=playing?(activeTarget?.hp>0?activeTarget:nearest):null;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
     this.warden?.update(this.battle,tracking,motionView,activeDt);
-    this.sword?.update(activeDt);
+    this.sword?.update(activeDt,tracking,motionView);
     this.playerShadow.visible=playing;
     this.playerShadow.position.set(this.battle.eyeX,.024,ARENA.eyeOrigin);
     this.renderer.render(this.scene,this.camera);

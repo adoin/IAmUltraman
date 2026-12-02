@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {AvatarPose} from './avatar-pose.js';
 import {ARENA,CREATURES} from './combat.js';
 
 const vec=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -90,6 +91,9 @@ export class SwordArt {
     this.actor.scale.setScalar(2.04);
     this.actor.visible=false;
     host.scene.add(this.actor);
+    this.driver=new AvatarPose(this.actor,{torso:'Body',head:'Head',wrist:'Wrist',ankle:'Ankle',reverse:true});
+    this.robe=this.actor.getObjectByName('Robe');
+    this.robeBase=this.robe.quaternion.clone();
     this.mixer=new THREE.AnimationMixer(this.actor);
     this.clips=Object.fromEntries(model.animations.map(clip=>[clip.name,this.mixer.clipAction(clip)]));
     this.castingArm=this.actor.getObjectByName('ForeR');
@@ -110,6 +114,7 @@ export class SwordArt {
     this.reset();
   }
   reset() {
+    this.driver.reset();
     this.falling.length=0;
     this.rainMesh.count=this.trails.count=0;
     this.mixer.stopAllAction();
@@ -204,7 +209,7 @@ export class SwordArt {
     };
     update(0);this.host.effects.push({root,age:0,life:.26,update});
   }
-  update(dt) {
+  update(dt,tracking,motion) {
     const {battle,clock}=this.host;
     this.actor.visible=battle.status==='playing' && battle.hero==='saint';
     this.lookTime=Math.max(0,this.lookTime-dt);
@@ -213,18 +218,28 @@ export class SwordArt {
     const desired=glow?smooth(clamp(this.lookTime/.32,0,1)):0;
     this.turn=THREE.MathUtils.lerp(this.turn,desired,1-Math.exp(-dt*12));
     const yaw=Math.PI-this.turn*2.47;
-    this.actor.rotation.set(0,yaw,-battle.dodgeOffset*.13);
-    this.actor.position.set(battle.eyeX,.31+Math.sin(battle.time*2)*.04,ARENA.eyeOrigin);
+    const bank=clamp(battle.lateralSpeed/5.6,-1,1);
+    this.actor.rotation.set(0,yaw,-battle.dodgeOffset*.13-bank*.095);
+    this.actor.position.set(battle.eyeX,.31+Math.sin(battle.time*2)*.04+Math.abs(bank)*.055,ARENA.eyeOrigin);
+    this.driver.restore();
+    this.robe.quaternion.copy(this.robeBase);
     this.castingArm.quaternion.copy(this.authoredArm);
     if(this.actor.visible)this.mixer.update(dt);
     this.authoredArm.copy(this.castingArm.quaternion);
+    this.robeBase.copy(this.robe.quaternion);
+    this.robe.rotateZ(bank*.12);
+    if(this.actor.visible){
+      this.driver.apply(motion?tracking?.pose:null,dt);
+      this.actor.position.y-=this.driver.crouch*.34;
+    }
     this.setEyes(glow);
     if(glow){
       // Keep the actual sword fingers pointing into the falling blades as the body turns.
       const world=this.castingArm.getWorldQuaternion(new THREE.Quaternion());
       const adjust=new THREE.Quaternion().setFromUnitVectors(this.fingerAxis.clone().applyQuaternion(world),vec(0,1,0));
       const parent=this.castingArm.parent.getWorldQuaternion(new THREE.Quaternion());
-      this.castingArm.quaternion.slerp(parent.invert().multiply(adjust).multiply(world),this.turn);
+      if(!motion || !tracking?.pose?.bones.ForeR)
+        this.castingArm.quaternion.slerp(parent.invert().multiply(adjust).multiply(world),this.turn);
       this.actor.updateMatrixWorld(true);
       for(const {lid,flare} of this.eyes){
         lid.skeleton.update();

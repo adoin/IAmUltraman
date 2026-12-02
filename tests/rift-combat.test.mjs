@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ARENA,BattleEngine,CREATURES,DODGE,MOVES,WAVES} from '../src/combat.js';
-import {chooseScreenTarget,resolveAttackTarget} from '../src/targeting.js';
+import {chooseCombatTarget} from '../src/targeting.js';
 
 function battleOf() {
   const events = [];
@@ -60,10 +60,12 @@ test('all seals can hit nearby foes from the edge lane',() => {
   }
 });
 
-test('three lanes are discrete and dodge returns to the same lane',() => {
+test('keyboard side steps take time and a dodge preserves the base position',() => {
   const {battle} = battleOf();
   assert.equal(battle.setLane(-1),true);
   assert.equal(battle.setLane(2),false);
+  assert.equal(battle.player.x,0);step(battle,.1);
+  assert.ok(battle.player.x<0 && battle.player.x>-ARENA.laneSpacing);step(battle,1);
   assert.equal(battle.dodge(1),true);
   step(battle,DODGE.duration/2);
   assert.ok(battle.eyeX>battle.player.x+.5);
@@ -94,36 +96,26 @@ test('chosen screen targets stay locked and an empty landing cannot hit a differ
   assert.equal(left.hp,left.maxHp);
 });
 
-test('screen bounds distinguish both sides, height, occlusion and assistance',() => {
-  const box = (name,left,top,right,bottom,depth,contact=null) => ({name,bounds:{left,top,right,bottom},depth,contact});
-  const left = box('left',.12,.34,.34,.66,8);
-  const right = box('right',.68,.34,.89,.66,9);
-  const low = box('low',.42,.61,.56,.81,7);
-  assert.equal(chooseScreenTarget({x:.2,y:.5},[left,right,low],0),left);
-  assert.equal(chooseScreenTarget({x:.77,y:.5},[left,right,low],0),right);
-  assert.equal(chooseScreenTarget({x:.49,y:.76},[left,right,low],0),low);
-  assert.equal(chooseScreenTarget({x:.49,y:.25},[left,right,low],.08),null);
-  assert.equal(chooseScreenTarget({x:.62,y:.5},[left,right,low],.08),right);
-  const close = {...right,depth:3,contact:true};
-  assert.equal(chooseScreenTarget({x:.77,y:.5},[{...right,contact:true},close],0),close);
+test('automatic targets are independent of pointer, gesture direction and difficulty',()=>{
+  const near={centerRange:5,surfaceRange:4},large={centerRange:5.5,surfaceRange:3};
+  assert.equal(chooseCombatTarget([large,near]),near);
+  assert.equal(chooseCombatTarget([near,large],true),large);
+  assert.equal(chooseCombatTarget([]),null);
 });
 
-test('close assist, aimed targets and HUD attacks use visible enemies in weapon reach',()=>{
-  const make=(enemy,x,centerRange,surfaceRange)=>({enemy,centerRange,surfaceRange,depth:centerRange+4,
-    bounds:{left:x-.06,right:x+.06,top:.42,bottom:.66},contact:null});
-  const frost=make('frost',.55,3.2,2.6),another=make('other',.76,8,6.8);
-  const empty={x:.31,y:.42},options={forgiving:true,closeReach:4.8,reach:20};
-  const pick=(point,list,opts={})=>resolveAttackTarget(point,list,.012,{...options,...opts}).match;
-  assert.equal(pick(empty,[frost,another]),frost);
-  assert.equal(pick({x:.77,y:.51},[frost,another]),another);
-  assert.equal(pick({x:.77,y:.51},[frost,another],{melee:true,reach:3.9}),frost);
-  assert.equal(pick(empty,[another]),null);
-  assert.equal(pick(empty,[another],{controls:true}),another);
-  assert.equal(pick(empty,[frost,another],{controls:true,preferred:'other'}),another);
-  assert.equal(pick(empty,[frost,another],{controls:true,preferred:'other',melee:true,reach:3.9}),frost);
-  assert.equal(pick(empty,[another],{controls:true,melee:true,reach:3.9}),null);
-  assert.equal(pick(empty,[frost],{forgiving:false,controls:true}),null);
-  assert.equal(pick(empty,[],{controls:true,preferred:'frost'}),null);
+test('absolute camera positions hold at edges, interpolate on re-entry and do not evade by crossing a lane label',()=>{
+  const {battle}=battleOf();battle.practice=true;
+  battle.followCamera(-.42);step(battle,1);assert.ok(Math.abs(battle.player.x+.42*ARENA.halfWidth)<.012);
+  battle.followCamera(-.97);step(battle,.7);battle.followCamera(null);step(battle,1);
+  assert.equal(battle.player.x,-ARENA.halfWidth);
+  battle.followCamera(.28);step(battle,.04);assert.ok(battle.player.x<0);
+  step(battle,2);assert.ok(Math.abs(battle.player.x-.28*ARENA.halfWidth)<.01);
+  battle.followCamera(1);step(battle,1.4);battle.followCamera(null);step(battle,.15);
+  assert.equal(battle.player.x,ARENA.halfWidth);
+  battle.followCamera(.90);step(battle,1);
+  assert.equal(battle.dodge(-1),true);const base=battle.player.x;
+  battle.followCamera(0);step(battle,.18);assert.equal(battle.player.x,base);
+  step(battle,2);assert.equal(battle.player.x,0);
 });
 
 test('burst and arc chain hit clustered creatures only; waves spawn several independently tracked enemies',() => {

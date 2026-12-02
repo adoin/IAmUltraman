@@ -62,7 +62,6 @@
         <small id="remaining"></small>
       </div>
       <p class="threat" id="threat" hidden></p>
-      <div class="reticle" id="reticle" aria-hidden="true"><i></i></div>
       <p class="feedback" id="feedback" role="status" hidden></p>
       <p class="pickup-feed" id="pickup-feed" role="status" hidden></p>
       <div class="pose-status" id="pose-status" hidden>
@@ -142,10 +141,10 @@
     <dialog id="guide" aria-labelledby="guide-title">
       <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
       <dl class="guide-list">
-        <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">用 A、S、D 或屏幕按钮选左、中、右路。体感时，身体在画面中的横向位置决定路线。</dd></div>
-        <div><dt data-copy="aim">瞄准</dt><dd data-copy="aimHelp">用鼠标、方向键、点按战场或出招方向瞄准。守门人在宽松模式下会锁定贴身敌人。点招式按钮时，优先攻击瞄过的目标，否则选择射程内的敌人。</dd></div>
+        <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">体感时左右走动，英雄跟随身体在镜头中的位置。移出画面会停在边缘，回来后继续跟随。按键模式可用 A、S、D 横移。</dd></div>
+        <div><dt data-copy="autoTarget">攻击目标</dt><dd data-copy="targetHelp">招式自动攻击附近敌人。拳脚需要近身，远处可以使用技能。</dd></div>
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
-        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾。身体稳住，头轻摆可短暂闪避，再回到原路线。震荡需要格挡。</dd></div>
+        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾。身体稳住，头轻摆可短暂闪避，再回到原位。震荡需要格挡。</dd></div>
         <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落会自动飞来。12 秒无伤掉一枚可挡一次伤害的护符，远程招式消耗可自动恢复的蓝量。</dd></div>
         <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手在胸前靠近，向前或斜侧方轻甩。两只手可以一起甩出。</dd></div>
         <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>

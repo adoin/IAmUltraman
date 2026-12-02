@@ -1,5 +1,6 @@
 import {PoseHold} from './pose-hold.js';
 import {SwordGestures} from './sword-gestures.js';
+import {cameraHorizontal,bodyPose} from './body-pose.js';
 
 const LIMBS = [
   {side:'left',arm:[11,13,15],leg:[23,25,27]},
@@ -13,15 +14,6 @@ const average = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2});
 const limbVector = (origin,end) => origin&&end ? {
   x:origin.x-end.x,y:end.y-origin.y,depth:origin.z-end.z,
 } : null;
-
-function landing(kind,point,origin) {
-  const dx = point.x-origin.x;
-  const dy = point.y-origin.y;
-  return {
-    x:clamp(.5-dx*.48,.04,.96),
-    y:clamp((kind==='kick'?.66:.53)+dy*(kind==='kick'?.18:.36),.07,.94),
-  };
-}
 
 function angle(a,b,c) {
   const first = [a.x-b.x,a.y-b.y,a.z-b.z];
@@ -38,9 +30,6 @@ export class GestureRecognizer {
   }
 
   reset() {
-    this.lane = 0;
-    this.laneCandidate = 0;
-    this.laneHold = new PoseHold();
     this.headCenter = null;
     this.headScreen = null;
     this.headArmed = true;
@@ -56,8 +45,9 @@ export class GestureRecognizer {
     this.neutralUntil = 0;
   }
 
-  update(landmarks,time,width=640,height=480,swordHands=null,allowRain=true) {
-    const out = {action:null,side:null,aim:null,guard:false,lane:null,dodge:0,head:false,
+  update(landmarks,time,width=640,height=480,swordHands=null,allowRain=true,world=null) {
+    const out = {action:null,side:null,guard:false,horizontal:cameraHorizontal(landmarks),
+      pose:bodyPose(landmarks,world,width,height),dodge:0,head:false,
       seal:null,charge:0,armed:false,tracking:false,legs:false,limbs:null};
     if (!landmarks || (this.lastTime !== null && (time < this.lastTime || time-this.lastTime > 520))) this.reset();
     this.lastTime = time;
@@ -74,10 +64,7 @@ export class GestureRecognizer {
       this.reset();
       return out;
     }
-    const pelvis = points[23] && points[24] ? average(points[23],points[24]) : null;
-    const bodyX = pelvis ? pelvis.x*.65+shoulder.x*.35 : shoulder.x;
     const noseScreen = points[0]?.x/width;
-    out.lane = this.updateLane(.5-bodyX/width,time);
     const roll = Math.atan2((right.y-left.y)*Math.sign(right.x-left.x||1),Math.abs(right.x-left.x));
     const xBasis = Math.cos(roll), yBasis = Math.sin(roll);
     for (const point of points) {
@@ -102,7 +89,6 @@ export class GestureRecognizer {
       out.swordReady=sword.ready;
       if (sword.action) {
         out.action=sword.action;out.side=LIMBS[sword.sideIndex].side;
-        out.aim=landing('cast',wrists[sword.sideIndex],{x:0,y:0});
       }
     } else if (wrists.every(Boolean)) {
       this.lastWrists=time;
@@ -133,18 +119,6 @@ export class GestureRecognizer {
       foot:limbVector(points[leg[0]],points[leg[2]]),
     }]));
     return out;
-  }
-
-  updateLane(offset,time) {
-    const candidate = offset>.13 ? 1 : offset<-.13 ? -1 :
-      Math.abs(offset)<.085 ? 0 : this.lane;
-    if (candidate!==this.laneCandidate) {
-      this.laneCandidate = candidate;
-      this.laneHold.reset();
-    }
-    if (candidate!==this.lane && this.laneHold.update(true,time)<130) return null;
-    this.lane = candidate;
-    return this.lane;
   }
 
   updateHead(nose,screenX,easy) {
@@ -230,9 +204,6 @@ export class GestureRecognizer {
     if (thrown && time-armed.at >= 45) {
       out.action = armed.kind;
       out.side = LIMBS[sideIndex].side;
-      const wrist = sideIndex===0 ? lw : rw;
-      const initial = sideIndex===0 ? armed.left : armed.right;
-      out.aim = landing('cast',wrist,{x:initial.x*.65,y:initial.y});
       this.armed = this.sealOrigin = this.seal = null;
       this.neutralUntil = time+330;
       this.sealHold.reset();
@@ -272,7 +243,6 @@ export class GestureRecognizer {
         (leg ? end.y < origin.y+2 : Math.abs(end.y-origin.y) < 1.15)) {
       out.action = kind;
       out.side = side;
-      out.aim = landing(kind,end,origin);
       state.ready = null;
       state.locked = true;
     }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {checkSwordHero} from './sword-browser-check.mjs';
 import {checkWardenImpact} from './warden-browser-check.mjs';
+import {checkBodyFollow} from './body-follow-check.mjs';
 
 const artifactDir = process.env.BROWSER_ARTIFACT_DIR;
 if (artifactDir) await mkdir(artifactDir,{recursive:true});
@@ -23,26 +24,6 @@ try {
   });
   const capture = async name => {if (artifactDir) await page.screenshot({path:path.join(artifactDir,name+'.png')});};
   const waitForArena = () => page.waitForFunction(()=>!document.querySelector('#start-keyboard').disabled,{},{timeout:60000});
-  async function aimEnemy(index) {
-    const {x,y}=await page.evaluate(async index=>{
-      const {battle,scene}=await import(document.querySelector('script[type=module]').src);
-      const actor=scene.actors.get(battle.enemies[index].id);
-      // The fixture teleports enemies and changes viewport size. Aim at the
-      // settled projection rather than a frame from the previous camera angle.
-      let position,steady=0;
-      for(let i=0;i<90&&steady<3;i++){
-        await new Promise(requestAnimationFrame);
-        const center=actor.source.hitBounds.getCenter(scene.camera.position.clone());
-        actor.root.localToWorld(center).project(scene.camera);
-        const rect=scene.canvas.getBoundingClientRect();
-        const x=rect.x+(.5+center.x*.5)*rect.width,y=rect.y+(.5-center.y*.5)*rect.height;
-        steady=position&&Math.hypot(x-position.x,y-position.y)<1?steady+1:0;
-        position={x,y};
-      }
-      return position;
-    },index);
-    await page.mouse.move(x,y);
-  }
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
   await waitForArena();
   await capture('landing-desktop');
@@ -137,13 +118,9 @@ try {
       enemy.readyAt=enemy.staggerUntil=Infinity;
     });
   });
-  await aimEnemy(0);
-  await page.locator('#reticle.locked').waitFor();
   await page.keyboard.press('1');
   await page.waitForFunction(()=>window.browserCheckBattle.enemies[0]?.hp===0&&!window.browserCheckBattle.action);
-  await aimEnemy(1);
-  await page.locator('#reticle.locked').waitFor();
-  await capture('aim-right');
+  await capture('next-auto-target');
   await page.keyboard.press('2');
   await page.waitForFunction(()=>window.browserCheckBattle.enemies[1]?.hp===0&&!window.browserCheckBattle.action);
   await page.locator('#upgrade-dialog').waitFor({state:'visible'});
@@ -154,9 +131,8 @@ try {
   assert.equal(await page.evaluate(key=>window.browserCheckBattle.progression.ranks[key],draft),1);
   assert.equal(await page.evaluate(()=>document.activeElement.id),'game');
   await page.mouse.move(75,210);
-  await page.waitForFunction(()=>!document.querySelector('#reticle').classList.contains('locked'));
-  await page.keyboard.press('3');
-  await page.waitForFunction(()=>document.querySelector('#feedback').textContent==='Missed');
+  await page.keyboard.press('z');
+  await page.waitForFunction(()=>document.querySelector('#feedback').textContent==='Out of range');
   assert.ok(await page.evaluate(async()=>{
     const {battle}=await import(document.querySelector('script[type=module]').src);
     return battle.enemies[2].hp===battle.enemies[2].maxHp;
@@ -177,8 +153,6 @@ try {
     battle.enemies[2].x=0;
     battle.enemies[2].distance=2.8;
   });
-  await aimEnemy(2);
-  await page.locator('#reticle.locked').waitFor();
   assert.equal(await page.locator('[data-action=pulse]').getAttribute('aria-disabled'),'false');
   await page.keyboard.press('1');
   await page.waitForFunction(()=>window.browserCheckBattle.enemies[2].hp<window.browserCheckBattle.enemies[2].maxHp
@@ -204,11 +178,10 @@ try {
     battle.action = null;
     for (const enemy of battle.enemies) enemy.readyAt = Infinity;
   });
-  await aimEnemy(0);
   await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='Granite Sovereign');
   await capture('final-boss');
   assert.deepEqual(errors,[]);
-  console.log('PASS lane controls, dodge lock, close-range casting, directional hits and desktop/mobile flow');
+  console.log('PASS lane controls, dodge lock, close-range casting, automatic hits and desktop/mobile flow');
   await page.close();
 
   const motion=await browser.newPage({viewport:{width:390,height:844},permissions:['camera']});
@@ -234,7 +207,8 @@ try {
               message.bitmap.close();
               window.motionFrames++;
               queueMicrotask(()=>this.onmessage?.({data:{type:'result',epoch:message.epoch,time:message.time,
-                width:640,height:480,points:window.motionFixture,handPoints:message.sword?window.swordHands??[]:[]}}));
+                width:640,height:480,points:window.motionFixture,worldPoints:window.motionWorld??null,
+                handPoints:message.sword?window.swordHands??[]:[]}}));
             }
           },
         };
@@ -242,8 +216,15 @@ try {
     });
   });
   await motion.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
-  await motion.locator('#start-camera').click({timeout:60000});
-  await motion.locator('#training-card[data-step="punch"]').waitFor();
+  await motion.bringToFront();
+  await motion.locator('#start-camera:enabled').click({timeout:60000});
+  try {
+    await motion.locator('#training-card[data-step="punch"]').waitFor({timeout:60000});
+  } catch(error) {
+    const state=await motion.evaluate(()=>({status:document.querySelector('#load-status').textContent,
+      videoReady:document.querySelector('#video').readyState,frames:window.motionFrames,visibility:document.visibilityState}));
+    throw new Error('Camera entry failed '+JSON.stringify({state,errors}),{cause:error});
+  }
   await motion.waitForFunction(()=>window.motionFrames>=3);
   if(artifactDir) await motion.screenshot({path:path.join(artifactDir,'training-motion-mobile.png')});
   const tutorialFrame=await motion.evaluate(()=>{
@@ -276,7 +257,7 @@ try {
     Object.assign(window.motionFixture[15],{x:.40,y:.46,z:-.10});
   });
   await motion.waitForFunction(()=>window.motionBattle.stats.hits===1);
-  assert.deepEqual(await motion.evaluate(()=>window.motionBattle.player),{lane:0,x:0});
+  assert.equal(await motion.evaluate(()=>window.motionBattle.player.lane),0);
   await motion.evaluate(()=>{for(const point of window.motionFixture)point.x+=.17;});
   await motion.waitForFunction(()=>window.motionBattle.player.lane===-1);
   await motion.evaluate(()=>{window.motionFixture[0].x-=.08;});
@@ -304,6 +285,7 @@ try {
   console.log('PASS offset two-hand camera cast hits the close Frost Skipper');
   assert.deepEqual(errors,[]);
   console.log('PASS camera practice, punch, body lane selection and head dodge returning to the same lane');
+  await checkBodyFollow(motion,'warden',artifactDir);
   await motion.reload();
   await motion.locator('#start-camera:enabled').waitFor();
   await motion.locator('input[value=saint]').check();
@@ -343,6 +325,8 @@ try {
   await step('dodge');
   assert.deepEqual(errors,[]);
   console.log('PASS all four sword signs through the synthetic camera and hand-landmark path');
+  await motion.locator('#training-skip').click();
+  await checkBodyFollow(motion,'saint',artifactDir);
   await motion.close();
   await checkSwordHero(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
   await checkWardenImpact(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);

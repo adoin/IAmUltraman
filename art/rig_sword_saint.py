@@ -51,6 +51,14 @@ specs=[
     ('ForeR',(-.14,-.050,.632),(-.20,-.105,.755),'UpperR'),
     ('UpperL',(.075,-.03,.72),(.137,-.09,.576),'Body'),
     ('ForeL',(.137,-.09,.576),(.225,-.18,.476),'UpperL')]
+for side,sign in [('R',-1),('L',1)]:
+    hip=(sign*.055,0,.48)
+    knee=(sign*.066,-.01,.25)
+    ankle=(sign*.072,0,.05)
+    specs.extend([('Thigh'+side,hip,knee,'Body'),('Shin'+side,knee,ankle,'Thigh'+side),
+                  ('Ankle'+side,ankle,(ankle[0],-.035,.025),'Shin'+side)])
+    wrist=next(tail for name,_,tail,_ in specs if name=='Fore'+side)
+    specs.append(('Wrist'+side,wrist,(wrist[0],wrist[1]-.015,wrist[2]),'Fore'+side))
 data=bpy.data.armatures.new('Sword Saint skeleton')
 rig=bpy.data.objects.new('SwordSaintRig',data)
 bpy.context.collection.objects.link(rig)
@@ -68,10 +76,10 @@ for vertex in mesh.data.vertices:
     if pt.x<-.16 and .805<pt.z<.84 and pt.y<-.105:
         mesh.vertex_groups['ForeR'].add([vertex.index],1,'REPLACE')
         continue
-    dist=[segment_distance(pt,Vector(h),Vector(t)) for _,h,t,_ in specs]
+    dist=[segment_distance(pt,Vector(h),Vector(t)) for _,h,t,_ in specs[:8]]
     if pt.z>.825: dist[1]*=.08
     if pt.z<.39: dist[3]*=.12
-    nearest=sorted(range(len(specs)),key=lambda i:dist[i])[:3]
+    nearest=sorted(range(len(dist)),key=lambda i:dist[i])[:3]
     weights=[(.0014+dist[i])**-2.8 for i in nearest]
     for idx,weight in zip(nearest,weights):
         groups[idx].add([vertex.index],weight/sum(weights),'REPLACE')
@@ -89,7 +97,7 @@ for name,bones in poses.items():
     frames=[(1,0),(26,1),(51,0)] if name=='float' else [(1,0),(7,-.2),(14,1),(27,0)]
     key_clip(rig,name,frames,lambda bone,t:tuple(c*t for c in bones.get(bone,(0,0,0))))
 
-# These narrow surfaces sit on the actual eyelids and follow the head bone during the cut-in.
+# These narrow surfaces sit on the actual eyelids and follow the head bone on the in-world hero.
 eyes=[]
 for label,xc,zc in [('R',.0218,.8885),('L',.055,.8856)]:
     verts=[]; faces=[]

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,MOVES} from './combat.js';
+import {AvatarPose} from './avatar-pose.js';
 
 const unit=t=>Math.max(0,Math.min(1,t));
 const ease=t=>t*t*(3-2*t);
@@ -30,8 +31,9 @@ export class Warden {
       return bone;
     };
     this.torso=joint('Torso');
-    this.arms=['L','R'].map(s=>({upper:joint('Upper'+s),fore:joint('Fore'+s),palm:joint('Palm'+s)}));
+    this.arms=['L','R'].map(s=>({cap:joint('Shoulder'+s),upper:joint('Upper'+s),fore:joint('Fore'+s),palm:joint('Palm'+s)}));
     this.legs=['L','R'].map(s=>({thigh:joint('Thigh'+s),shin:joint('Shin'+s),toe:joint('Toe'+s)}));
+    this.driver=new AvatarPose(this.root,{torso:'Torso',head:'Helmet',wrist:'Palm',ankle:'Toe'});
     this.seal=new THREE.Mesh(new THREE.TorusGeometry(.12,.009,6,8),new THREE.MeshBasicMaterial({color:0x9ef0d4}));
     this.root.add(this.seal);
     this.barrier=new THREE.Mesh(new THREE.RingGeometry(.25,.266,8),new THREE.MeshBasicMaterial({
@@ -41,23 +43,29 @@ export class Warden {
   }
   strikeOrigin(kind,side) {
     // Events arrive during the simulation tick, before the next rendered pose.
-    this.pose(this.battle,this.tracking,this.motion);
+    if(!this.motion)this.pose(this.battle);
     const i=side==='left'?0:1;
     return (kind==='kick'?this.legs[i].toe:this.arms[i].palm).getWorldPosition(new THREE.Vector3());
   }
   update(battle,tracking,motion,dt) {
     this.root.visible=battle.status==='playing'&&battle.hero==='warden';
     if(!this.root.visible)return;
-    const laneDelta=battle.eyeX-this.root.position.x;
-    this.root.position.set(THREE.MathUtils.lerp(this.root.position.x,battle.eyeX,1-Math.exp(-dt*22)),0,ARENA.eyeOrigin);
-    this.root.rotation.z=-THREE.MathUtils.clamp(laneDelta,-.8,.8)*.13;
+    this.driver.restore();
+    const pace=Math.min(1,Math.abs(battle.lateralSpeed)/4);
+    this.root.position.set(battle.eyeX,.045*pace*Math.abs(Math.sin(battle.stride)),ARENA.eyeOrigin);
+    this.root.rotation.z=-THREE.MathUtils.clamp(battle.lateralSpeed/6,-1,1)*.085-battle.dodgeOffset*.13;
     const target=battle.action?.target;
-    const facing=target?Math.atan2(battle.player.x-target.x,target.distance):0;
+    const facing=!motion&&target?Math.atan2(battle.player.x-target.x,target.distance):0;
     this.root.rotation.y=THREE.MathUtils.lerp(this.root.rotation.y,facing,1-Math.exp(-dt*16));
-    this.tracking=tracking;this.motion=motion;
-    this.pose(battle,tracking,motion);
+    this.motion=motion;
+    this.battleSeal=motion?tracking?.seal:null;
+    this.pose(battle);
+    this.driver.apply(motion?tracking?.pose:null,dt,pace);
+    for(const {cap,upper} of this.arms)cap.quaternion.copy(cap.userData.drive.rest).slerp(upper.quaternion,.23);
+    this.root.position.y-=this.driver.crouch*.82;
+    this.placeSeal();
   }
-  pose(battle,tracking,motion) {
+  pose(battle) {
     const {action}=battle;
     const sideName=['left','right'],kind=action?.kind,move=MOVES[kind];
     const elapsed=action?action.age-action.windup:0;
@@ -73,19 +81,18 @@ export class Warden {
       handed*(kind==='kick'?.16:.045)*power);
     this.body.position.z=-power*(kind==='kick'?.07:.045);
     this.body.position.y=-wind*.02;
-    const seal=tracking?.seal||(['pulse','lance','burst','chain'].includes(action?.kind)?action.kind:null);
+    const seal=this.battleSeal||(['pulse','lance','burst','chain'].includes(action?.kind)?action.kind:null);
     this.seal.visible=!!seal&&!action?.released;
+    if(seal)this.seal.material.color.set(MOVES[seal].color);
 
     this.barrier.visible=battle.guard;
     for(let i=0;i<2;i++){
       const sign=i?1:-1,{upper,fore}=this.arms[i],{thigh,shin}=this.legs[i];
-      const selected=action?.side===sideName[i],limb=tracking?.limbs?.[sideName[i]];
-      let arm=.17,elbow=.52,roll=-sign*.12,leg=.02,knee=-.06;
-      if(motion&&limb?.hand){
-        arm=THREE.MathUtils.clamp(.65-limb.hand.y*.55+limb.hand.depth*.5,-.2,1.85);
-        elbow=THREE.MathUtils.clamp(.64-limb.hand.depth*.4,.12,.95);
-        roll=THREE.MathUtils.clamp(limb.hand.x*.36,-.7,.7);
-      }
+      const selected=action?.side===sideName[i];
+      const pace=Math.min(1,Math.abs(battle.lateralSpeed)/4);
+      const phase=battle.stride+i*Math.PI, lift=Math.max(0,Math.sin(phase))*pace;
+      const step=Math.cos(phase)*pace*Math.sign(battle.lateralSpeed);
+      let arm=.17-.15*step,elbow=.52,roll=-sign*.12,leg=.02+.30*lift,knee=-.06-.64*lift;
       if(kind==='punch'){
         if(selected){arm+=1.47*power-.27*wind;elbow=elbow*(1-power)+.63*wind;}
         else {arm+=.27*wind-.18*power;elbow+=.37*power;}
@@ -96,14 +103,15 @@ export class Warden {
         arm+=power*(kind==='lance'?.83:.59);elbow*=1-power;roll+=sign*power*(kind==='burst'?.56:.26);
       }
       driveJoint(upper,arm,0,roll);driveJoint(fore,elbow);
-      driveJoint(thigh,leg);driveJoint(shin,knee);
+      driveJoint(thigh,leg,0,.34*step);driveJoint(shin,knee);
     }
+  }
+  placeSeal(){
     if(this.seal.visible){
       const pos=this.arms[0].palm.getWorldPosition(new THREE.Vector3());
       pos.lerp(this.arms[1].palm.getWorldPosition(new THREE.Vector3()),.5);
       this.seal.position.copy(this.root.worldToLocal(pos));
-      this.seal.position.z-=.05;this.seal.rotation.z=battle.time*2.6;
-      this.seal.material.color.set(MOVES[seal].color);
+      this.seal.position.z-=.05;this.seal.rotation.z=this.battle.time*2.6;
     }
   }
 }

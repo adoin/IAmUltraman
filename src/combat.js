@@ -68,6 +68,9 @@ export class BattleEngine {
     this.hp = 100;
     this.energy = 100;
     this.player = {lane:0,x:0};
+    this.destinationX=0;
+    this.lateralSpeed=0;
+    this.stride=0;
     this.dodgeDirection = 0;
     this.dodgeStartedAt = -DODGE.duration;
     this.dodgeReadyAt = 0;
@@ -88,8 +91,10 @@ export class BattleEngine {
     this.stats = {kills:0,hits:0,blocked:0,dodged:0};
   }
 
-  start({training=false}={}) {
+  start({training=false,x=0,destinationX=x}={}) {
     this.reset();
+    this.player.x=clamp(x,-ARENA.halfWidth,ARENA.halfWidth);
+    this.destinationX=clamp(destinationX,-ARENA.halfWidth,ARENA.halfWidth);
     this.training = training;
     this.status = 'playing';
     this.spawnWave();
@@ -154,7 +159,7 @@ export class BattleEngine {
     return this.dodging ? this.dodgeDirection*DODGE.offset*
       Math.sin(Math.PI*(this.time-this.dodgeStartedAt)/DODGE.duration) : 0;
   }
-  get eyeX() { return this.player.x+this.dodgeOffset; }
+  get eyeX() { return clamp(this.player.x+this.dodgeOffset,-ARENA.halfWidth,ARENA.halfWidth); }
   rangeTo(enemy) { return Math.hypot(enemy.x-this.player.x,enemy.distance); }
   rangeToContact(enemy,contact) {
     return Math.hypot(enemy.x+contact.x-this.player.x,enemy.distance-contact.z);
@@ -162,9 +167,25 @@ export class BattleEngine {
 
   setLane(lane) {
     if (!this.active || this.training || this.dodging || ![-1,0,1].includes(lane)) return false;
-    this.player.lane = lane;
-    this.player.x = lane*ARENA.laneSpacing;
+    this.destinationX=lane*ARENA.laneSpacing;
     return true;
+  }
+
+  followCamera(horizontal) {
+    if (!this.active) return;
+    if (Number.isFinite(horizontal)) this.destinationX=clamp(horizontal,-1,1)*ARENA.halfWidth;
+    else if (Math.abs(this.destinationX)>ARENA.halfWidth*.82) this.destinationX=Math.sign(this.destinationX)*ARENA.halfWidth;
+    else this.destinationX=this.player.x;
+  }
+
+  movePlayer(dt) {
+    const gap=this.destinationX-this.player.x;
+    const step=this.dodging?0:Math.abs(gap)<.008?gap:
+      clamp(gap*(1-Math.exp(-dt*13)),-5.6*dt,5.6*dt);
+    this.player.x=clamp(this.player.x+step,-ARENA.halfWidth,ARENA.halfWidth);
+    this.player.lane=Math.abs(this.player.x)<ARENA.laneSpacing*.5?0:Math.sign(this.player.x);
+    this.lateralSpeed=step/dt;
+    this.stride+=Math.abs(step)*3.7;
   }
 
   dodge(direction) {
@@ -322,6 +343,8 @@ export class BattleEngine {
       return;
     }
     this.time += dt;
+    this.movePlayer(dt);
+    if(this.training && this.enemies[0])this.enemies[0].x=this.player.x;
     progress.mana = Math.min(progress.maxMana,progress.mana+progress.regen*dt);
     const rate = this.guard ? -19 : 15+progress.ranks.aegis*1.5;
     this.energy = clamp(this.energy+rate*dt,0,progress.maxShield);
@@ -441,7 +464,7 @@ export class BattleEngine {
     } else if (spec.dodge && this.dodging) {
       this.stats.dodged++;
       outcome = 'dodge';
-    } else if (spec.dodge && attack.lane!==undefined && this.player.lane!==attack.lane) {
+    } else if (spec.dodge && Number.isFinite(attack.aim) && Math.abs(this.player.x-attack.aim)>=.92) {
       outcome = 'lane-clear';
     } else if (this.time<this.hurtUntil) {
       outcome = 'protected';
