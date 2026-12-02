@@ -19,11 +19,7 @@ export function swordHand(points,width,height) {
   return {wrist:points[0],sign,fist,palm,vertical:dy/Math.max(1,Math.hypot(dx,dy))};
 }
 
-export class SwordGestures {
-  reset() { this.tracks=[[],[]]; this.signs=[null,null]; this.skyAt=[null,null]; this.skyLocked=[false,false]; this.quietUntil=0; this.counterHeld=false; }
-  constructor() { this.reset(); }
-  update(wrists,screenWrists,hands,time,easy,allowRain=true) {
-    // Match in image space. Handedness labels differ between mirrored and file inputs.
+export function matchHands(screenWrists,hands){
     const pairs=[];
     for (let i=0;i<2;i++) if (screenWrists[i]) for (const hand of hands) {
       if (!hand) continue;
@@ -34,6 +30,15 @@ export class SwordGestures {
     for (const {i,hand} of pairs.sort((a,b)=>a.gap-b.gap)) if (!assigned[i]&&!used.has(hand)) {
       assigned[i]=hand; used.add(hand);
     }
+    return assigned;
+}
+
+export class SwordGestures {
+  reset() { this.tracks=[[],[]]; this.signs=[null,null]; this.skyAt=[null,null]; this.skyLocked=[false,false]; this.quietUntil=0; this.counterHeld=false; }
+  constructor() { this.reset(); }
+  update(wrists,screenWrists,hands,time,easy,allowRain=true) {
+    // Match in image space. Handedness labels differ between mirrored and file inputs.
+    const assigned=matchHands(screenWrists,hands);
     const ready=wrists.map((w,i)=>{
       if (assigned[i]) this.signs[i]=assigned[i].sign?{at:time,vertical:assigned[i].vertical}:null;
       if (!w || !this.signs[i] || time-this.signs[i].at>(easy?220:110)) {

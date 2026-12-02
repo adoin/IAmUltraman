@@ -1,17 +1,10 @@
 import * as THREE from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,MOVES} from './combat.js';
-import {AvatarPose} from './avatar-pose.js';
+import {AvatarPose,driveJoint,prepareJoint} from './avatar-pose.js';
 
 const unit=t=>Math.max(0,Math.min(1,t));
 const ease=t=>t*t*(3-2*t);
-
-// Express the authored joint rotations in character axes, independent of Blender bone roll.
-function driveJoint(bone,x,y=0,z=0) {
-  const {basis,inverse,rest,turn,angles}=bone.userData.drive;
-  turn.setFromEuler(angles.set(x,y,z));
-  bone.quaternion.copy(inverse).multiply(turn).multiply(basis).multiply(rest);
-}
 
 export class Warden {
   constructor(host,model) {
@@ -23,13 +16,7 @@ export class Warden {
     this.root.add(this.body);
     host.scene.add(this.root);
     this.root.scale.setScalar(1.95);
-    const joint=name=>{
-      const bone=this.body.getObjectByName(name);
-      const basis=bone.parent.getWorldQuaternion(new THREE.Quaternion());
-      bone.userData.drive={basis,inverse:basis.clone().invert(),rest:bone.quaternion.clone(),
-        turn:new THREE.Quaternion(),angles:new THREE.Euler()};
-      return bone;
-    };
+    const joint=name=>prepareJoint(this.body,name);
     this.torso=joint('Torso');
     this.arms=['L','R'].map(s=>({cap:joint('Shoulder'+s),upper:joint('Upper'+s),fore:joint('Fore'+s),palm:joint('Palm'+s)}));
     this.legs=['L','R'].map(s=>({thigh:joint('Thigh'+s),shin:joint('Shin'+s),toe:joint('Toe'+s)}));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 
-// Draw the same hand shapes at small caption size and on the unopened third seat.
+// Keep gesture silhouettes legible at the size of the roster captions.
 export function drawRosterHands() {
   const outlines={
     fist:'M11 31 L8 25 Q6 22 7 18 L8 13 Q9 10 12 12 Q13 7 17 9 Q19 6 22 9 Q25 7 27 11 L29 17 Q34 16 34 20 Q34 24 30 27 L27 31 L26 35 L13 35 Z M12 12 L12 18 M17 10 L17 17 M22 10 L22 17 M28 17 Q24 16 21 20 Q20 22 23 23 L27 22',
@@ -20,7 +20,7 @@ export function drawRosterHands() {
 }
 
 export class HeroRoster {
-  constructor(warden,saint) {
+  constructor(warden,saint,sweetheart) {
     this.scene=new THREE.Scene();
     this.camera=new THREE.OrthographicCamera(0,1,1,0,.1,3000);
     this.camera.position.z=1500;
@@ -29,14 +29,14 @@ export class HeroRoster {
       const light=new THREE.DirectionalLight(color,power);
       light.position.set(x,y,z);this.scene.add(light);
     }
-    this.slots=[['warden',warden],['saint',saint]].map(([id,asset])=>{
+    this.slots=[['warden',warden],['saint',saint],['sweetheart',sweetheart]].map(([id,asset])=>{
       const actor=clone(asset.scene);this.scene.add(actor);
       const mixer=new THREE.AnimationMixer(actor);
       if(id==='saint'){
         for(const name of ['EyeLightL','EyeLightR']) actor.getObjectByName(name).visible=false;
         mixer.clipAction(asset.animations.find(a=>a.name==='float')).play();
       }
-      actor.rotation.y=id==='warden'?Math.PI-.27:.20;
+      actor.rotation.y=id==='saint'?.20:Math.PI-.20;
       const bounds=new THREE.Box3().setFromObject(actor);
       return {id,actor,mixer,stage:document.getElementById('stage-'+id),
         size:bounds.getSize(new THREE.Vector3()),center:bounds.getCenter(new THREE.Vector3()),floor:bounds.min.y};
@@ -57,9 +57,9 @@ export class HeroRoster {
       slot.actor.scale.setScalar(scale);
       slot.actor.position.set(x-slot.center.x*scale,y-slot.floor*scale+(saint&&!reduce?Math.sin(time*1.4)*r.height*.009:0),0);
       if(!reduce)slot.mixer.update(dt);
-      if(!saint){
+      if(slot.id!=='sweetheart'){
         const split=(r.right-view.left)/view.width*100+'%';
-        if(this.split!==split){canvas.style.setProperty('--roster-split',split);this.split=split;}
+        if(slot.split!==split){canvas.style.setProperty('--split-'+slot.id,split);slot.split=split;}
       }
     }
     renderer.render(this.scene,camera);

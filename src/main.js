@@ -1,4 +1,4 @@
-import {BattleEngine,MOVES,SWORD_MOVES,WAVES,heroMove} from './combat.js';
+import {BattleEngine,MOVES,SWORD_MOVES,PALM_MOVES,WAVES,heroMove} from './combat.js';
 import {BattleScene} from './scene.js';
 import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
@@ -8,7 +8,7 @@ import {DRAFT_TIME,CHARGE_COST,upgradeValues} from './progression.js';
 import {UpgradeGestureHold} from './upgrade-gestures.js';
 import {HeroPickHold,heroGesture} from './hero-pick.js';
 import {drawRosterHands} from './hero-roster.js';
-import {TRAINING_STEPS,SWORD_TRAINING,drawTrainingPose} from './training.js';
+import {TRAINING_STEPS,SWORD_TRAINING,PALM_TRAINING,drawTrainingPose} from './training.js';
 import {swordHand} from './sword-gestures.js';
 
 const $ = id => document.getElementById(id);
@@ -57,9 +57,10 @@ let training = null;
 let trainingSteps=TRAINING_STEPS;
 const TRAINING_PREFIX = 'rift-training-v1-';
 
-function actAt(kind,side,prepared=false) {
+function actAt(kind,side,prepared=false,direction=0) {
   if (!battle.active || !scene) return false;
   kind=heroMove(battle.hero,kind);
+  if(kind==='starfall' && !battle.cores){transient={key:'needCore',until:battle.time+1};return false;}
   if (kind==='rain' && battle.intent===0) {
     transient={key:'needIntent',until:battle.time+1};
     return false;
@@ -71,7 +72,7 @@ function actAt(kind,side,prepared=false) {
       return false;
     }
   }
-  return battle.act(kind,side,prepared,scene.autoTarget(kind));
+  return battle.act(kind,side,prepared,{...scene.autoTarget(kind),direction});
 }
 
 export const battle = new BattleEngine(event => {
@@ -79,11 +80,11 @@ export const battle = new BattleEngine(event => {
   const {type,action,outcome,damage,critical,key,item,source} = event;
   if (type==='wave') scene?.syncEnemies();
   if (type==='dodge-start') audio.play('dodge');
-  if (type==='action' && MOVES[action.kind].sword) audio.play(action.kind);
+  if (type==='action' && (MOVES[action.kind].sword || MOVES[action.kind].gravity)) audio.play(action.kind);
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
   if (type==='launch' && !MOVES[action.kind].basic) audio.play(action.kind+'Launch');
   if (type==='hit') {
-    if (!MOVES[action.kind].sword) audio.impact(action,critical);
+    if (!MOVES[action.kind].sword && !MOVES[action.kind].gravity) audio.impact(action,critical);
     else if (action.kind!=='rain'||action.fallen%5===1) audio.play('hit');
   }
   if (['kill','telegraph','cleared'].includes(type)) audio.play(type);
@@ -143,7 +144,7 @@ const pose = new PoseService({
     if(data.heroSelect){
       if(!picking || document.hidden || !document.hasFocus() || $('settings').open || $('guide').open)return;
       pickState=pickHold.update(heroGesture(data.candidates,data.width,data.height),data.time);
-      if(pickState.preview && pickState.preview!=='reserved' && battle.hero!==pickState.preview)
+      if(pickState.preview && battle.hero!==pickState.preview)
         selectHero(pickState.preview);
       if(pickState.confirm)enterBattle();
       return;
@@ -157,15 +158,19 @@ const pose = new PoseService({
     if (!battle.active) return;
     trackingAt = performance.now();
     const previous = tracking;
-    const signs=battle.hero==='saint'?(data.handPoints??[]).map(p=>swordHand(p,data.width,data.height)):null;
+    const signs=battle.hero==='warden'?null:(data.handPoints??[]).map((points,i)=>{
+      const shape=swordHand(points,data.width,data.height);
+      if(shape && data.handCategories?.[i]==='Open_Palm')shape.palm=true;
+      return shape;
+    });
     const allowRain=battle.intent>0 && battle.cooldown('rain')===0 && (!training || trainingSteps[training.index].id==='rain');
-    tracking = recognizer.update(data.points,data.time,data.width,data.height,signs,allowRain,data.worldPoints);
+    tracking = recognizer.update(data.points,data.time,data.width,data.height,signs,allowRain,data.worldPoints,battle.hero);
     if (tracking.dodge && (!training || trainingSteps[training.index].id==='dodge')) requestDodge(tracking.dodge);
     battle.followCamera(tracking.horizontal);
     if (tracking.armed && !previous?.armed) audio.play('seal');
     setDefense();
     if (!tracking.action) return;
-    if (!actAt(tracking.action,tracking.side,true)) {
+    if (!actAt(tracking.action,tracking.side,true,tracking.direction)) {
       if (MOVES[tracking.action].cooldown && battle.cooldown(tracking.action)>0) {
         transient = {raw:t(tracking.action)+' '+battle.cooldown(tracking.action).toFixed(1)+'s',until:battle.time+.6};
       }
@@ -189,28 +194,32 @@ function showPreview() {
 }
 
 function selectHero(hero) {
-  battle.hero=hero==='saint'?'saint':'warden';
-  const saint=battle.hero==='saint';
-  trainingSteps=saint?SWORD_TRAINING:TRAINING_STEPS;
+  battle.hero=['saint','sweetheart'].includes(hero)?hero:'warden';
+  const saint=battle.hero==='saint', witch=battle.hero==='sweetheart';
+  trainingSteps=witch?PALM_TRAINING:saint?SWORD_TRAINING:TRAINING_STEPS;
   document.querySelector('input[name="hero"][value="'+battle.hero+'"]').checked=true;
-  $('guard-control').hidden=saint;
-  $('capacitor').hidden=saint;
-  document.querySelector('.ranged-controls').hidden=saint;
+  $('guard-control').hidden=saint||witch;
+  $('capacitor').hidden=saint||witch;
+  document.querySelector('.ranged-controls').hidden=saint||witch;
   document.querySelector('.sword-controls').hidden=!saint;
   document.querySelector('.sword-guide').hidden=!saint;
+  document.querySelector('.palm-guide').hidden=!witch;
+  document.querySelector('.palm-controls').hidden=!witch;
+  $('sugar-cores').hidden=!witch;
   for (const row of document.querySelectorAll('.guide-list:first-of-type > div')) {
     const key=row.querySelector('dt').dataset.copy;
-    row.hidden=saint && !['move','autoTarget','loot'].includes(key);
+    row.hidden=(saint||witch) && !['move','autoTarget','loot'].includes(key);
   }
   const lead=document.querySelector('.lead');
-  lead.dataset.copy=saint?'saintLead':'lead';
+  lead.dataset.copy=witch?'witchLead':saint?'saintLead':'lead';
   setText(lead,t(lead.dataset.copy));
   const cameraHelp=document.querySelector('#guide .status');
-  cameraHelp.dataset.copy=saint?'swordCameraHelp':'cameraHelp';
+  cameraHelp.dataset.copy=witch?'palmHelp':saint?'swordCameraHelp':'cameraHelp';
   setText(cameraHelp,t(cameraHelp.dataset.copy));
   $('intent').hidden=!saint;
-  $('game').style.setProperty('--warden-alpha',saint?'.34':'1');
+  $('game').style.setProperty('--warden-alpha',saint||witch?'.34':'1');
   $('game').style.setProperty('--saint-alpha',saint?'1':'.34');
+  $('game').style.setProperty('--sweetheart-alpha',witch?'1':'.34');
   try{localStorage.setItem('rift-hero',battle.hero);}catch{}
 }
 
@@ -221,7 +230,6 @@ function setPicking(on){
   setText($('start-camera'),t($('start-camera').dataset.copy));
   $('hero-hold').hidden=true;
   $('arena').classList.toggle('picking',on);
-  document.querySelector('.reserved').classList.remove('sensed');
   showPreview();
 }
 
@@ -230,12 +238,10 @@ function updateHUD() {
   updateTraining();
   $('training-replay').hidden = !loaded || battle.status==='playing';
   if(picking){
-    const unavailable=pickState?.preview==='reserved';
-    document.querySelector('.reserved').classList.toggle('sensed',unavailable);
     const help=pose.hands==='error'?'pickFallback':pose.hands!=='ready'?'swordHandWait':
-      unavailable?'pickUnavailable':pickState?.preview?'pickConfirm':'pickGesture';
+      pickState?.preview?'pickConfirm':'pickGesture';
     setText($('load-status'),t(help));
-    $('hero-hold').hidden=pose.hands!=='ready'||unavailable;
+    $('hero-hold').hidden=pose.hands!=='ready';
     $('hero-hold').value=pickState?.progress??0;
   }else setText($('load-status'),t(status));
   if (!$('results').hidden) updateResult();
@@ -245,6 +251,7 @@ function updateHUD() {
   const enemyAttacker = battle.enemies.find(enemy => enemy.attack);
   const alive = battle.enemies.filter(enemy => enemy.hp>0).length;
   const progress = battle.progression;
+  if(battle.hero==='sweetheart')setText($('core-value'),'★'.repeat(battle.cores)+'☆'.repeat(3-battle.cores));
   if (battle.hero==='saint') {
     setText($('intent-value'),battle.intent+' / 10');
     $('intent').style.setProperty('--fill',battle.intent*10+'%');
@@ -281,7 +288,7 @@ function updateHUD() {
   $('hit-veil').hidden = hitUntil<=battle.time;
   $('pose-status').hidden = !!training || mode==='keyboard' && !tracking;
   if (!$('pose-status').hidden) {
-    const message = battle.hero==='saint' ? t(pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':tracking?.swordReady?'swordReady':'saintStance') :
+    const message = battle.hero==='sweetheart' ? t(pose.hands==='error'?'palmError':pose.hands!=='ready'?'swordHandWait':tracking?.palmReady?'palmReady':'palmHelp') : battle.hero==='saint' ? t(pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':tracking?.swordReady?'swordReady':'saintStance') :
       tracking?.armed ? t(tracking.seal)+' · '+t('castReady') :
       tracking?.seal ? t(tracking.seal) :
       t(tracking?.tracking ? tracking.legs?'tracking':'fullBody':'findBody');
@@ -295,10 +302,10 @@ function updateHUD() {
     const left = battle.cooldown(kind);
     const anotherStep = training && (trainingSteps[training.index].id!==kind || training.passedAt!==null);
     const cost = CHARGE_COST[kind]??0;
-    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>(progress.capacitor?.stored??0)||kind==='rain'&&!battle.intent));
+    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>(progress.capacitor?.stored??0)||kind==='rain'&&!battle.intent||kind==='starfall'&&!battle.cores));
     button.classList.toggle('training-control',!!training&&!anotherStep);
     const display = button.querySelector('small');
-    if (display) setText(display,left>0?left.toFixed(1)+'s':kind==='rain'?battle.intent+' × 10':cost?cost+' '+t('cellUnit'):'');
+    if (display) setText(display,left>0?left.toFixed(1)+'s':kind==='rain'?battle.intent+' × 10':kind==='starfall'?battle.cores+' ★':cost?cost+' '+t('cellUnit'):'');
   }
   for (const button of laneButtons) {
     button.hidden=mode!=='keyboard';
@@ -312,7 +319,7 @@ function updateHUD() {
   }
 }
 
-function trainingGroup() { return (battle.hero==='saint'?'saint-':'')+(mode==='keyboard'?'keyboard':'motion'); }
+function trainingGroup() { return (battle.hero==='warden'?'':battle.hero+'-')+(mode==='keyboard'?'keyboard':'motion'); }
 
 function trainingCompleted(group) {
   try {return localStorage.getItem(TRAINING_PREFIX+group)==='done';} catch {return false;}
@@ -322,6 +329,7 @@ function prepareTrainingStep() {
   const step = trainingSteps[training.index];
   releaseInputs();
   battle.setTrainingDistance(step.distance);
+  if(step.id==='starfall')battle.cores=Math.max(1,battle.cores);
   if (step.id==='rain') battle.intent=Math.max(1,battle.intent);
   training.passedAt = null;
   training.tryCurrent = false;
@@ -349,10 +357,11 @@ function updateTraining() {
   const motion = mode!=='keyboard';
   const hands = tracking?.limbs && Object.values(tracking.limbs).filter(limb=>limb.hand).length;
   const bodyVisible = tracking?.tracking &&
-    (step.id==='dodge'?tracking.head:['kick','heelBlade'].includes(step.id)?tracking.legs:hands>=(['punch','fistBlade','sweep','cleave','rain'].includes(step.id)?1:2));
+    (step.id==='dodge'?tracking.head:['kick','heelBlade','candyHeel'].includes(step.id)?tracking.legs:hands>=(['punch','fistBlade','candyFist','lift','push','sweep','cleave','rain'].includes(step.id)?1:2));
   $('training-diagrams').hidden = !motion;
   const key = training.passedAt!==null?'trainPassed':
-    motion&&!bodyVisible?(step.id==='dodge'?'trainSeeHead':['kick','heelBlade'].includes(step.id)?'trainSeeLegs':'trainSeeArms'):
+    motion&&!bodyVisible?(step.id==='dodge'?'trainSeeHead':['kick','heelBlade','candyHeel'].includes(step.id)?'trainSeeLegs':'trainSeeArms'):
+      motion&&PALM_MOVES.includes(step.id) && !tracking?.palmReady ? (pose.hands==='error'?'palmError':pose.hands!=='ready'?'swordHandWait':'palmHelp') :
       motion&&SWORD_MOVES.includes(step.id) && !tracking?.swordReady ?
         (pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':'swordWaiting'):
       motion&&tracking?.armed&&tracking.seal===step.id?'castReady':
@@ -420,7 +429,7 @@ function updateUpgrade() {
 
 function setDefense() {
   const guard = keys.has('KeyL')||pointers.size>0||!!tracking?.guard;
-  battle.setDefense(battle.hero!=='saint' && guard && (!training||trainingSteps[training.index].id==='guard'));
+  battle.setDefense(battle.hero==='warden' && guard && (!training||trainingSteps[training.index].id==='guard'));
 }
 
 function requestDodge(direction) {
@@ -555,14 +564,14 @@ async function sendVideoFrame(now) {
   const session = epoch;
   videoTime = video.currentTime;
   lastFrame = now;
-  const scale = Math.min(1,(inPicker||battle.hero==='saint'?960:640)/Math.max(video.videoWidth,video.videoHeight));
+  const scale = Math.min(1,(inPicker||battle.hero!=='warden'?960:640)/Math.max(video.videoWidth,video.videoHeight));
   try {
     const bitmap = await createImageBitmap(video,{
       resizeWidth:Math.max(1,Math.round(video.videoWidth*scale)),
       resizeHeight:Math.max(1,Math.round(video.videoHeight*scale)),
     });
     if (session===epoch && inPicker===picking && !battle.paused && (inPicker||battle.status==='playing') &&
-        draftId===battle.progression.draft?.id) pose.sendFrame(bitmap,now,session,draftId,battle.hero==='saint',inPicker);
+        draftId===battle.progression.draft?.id) pose.sendFrame(bitmap,now,session,draftId,battle.hero!=='warden',inPicker);
     else bitmap.close();
   } catch {
     if (session===epoch) stopMedia('cameraLost');
@@ -740,7 +749,7 @@ window.addEventListener('keydown',event => {
     if (!event.repeat) {
       const [kind,side]=keyMoves[event.code];
       const slot=['pulse','lance','burst','chain'].indexOf(kind);
-      actAt(battle.hero==='saint' && slot>=0?SWORD_MOVES[slot]:kind,side);
+      actAt(slot>=0 && battle.hero==='sweetheart'?PALM_MOVES[slot]:slot>=0 && battle.hero==='saint'?SWORD_MOVES[slot]:kind,side);
     }
   } else if (event.code==='KeyF' && !event.repeat) {
     if (actAt('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
@@ -765,7 +774,7 @@ function frame(now) {
   const elapsed = firstFrame===undefined ? 0 : (now-firstFrame)/1000;
   const dt = Math.min(.08,elapsed);
   firstFrame = now;
-  if (tracking && now-trackingAt>480) {
+  if (tracking && now-trackingAt>(battle.hero==='sweetheart' && recognizer.mode==='forgiving'?950:480)) {
     if(mode!=='keyboard')battle.followCamera(null);
     tracking = null;
     recognizer.reset();

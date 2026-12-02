@@ -34,3 +34,7 @@ blender -b -t 4 --factory-startup --disable-autoexec --python-exit-code 1 \
 霜瓷斥候的 Tripo 导出已经朝向正前方，重建时将角度设为 `0`。模型贴图统一压至最多 1024 像素。
 
 运行 `npm test` 可验证每个输出包含有效蒙皮、骨骼关节和五种动作，以及模型体积与三角形预算。使用素材时参阅 [第三方依赖与来源说明](../THIRD_PARTY_NOTICES.md)。
+
+## 魔女甜心
+
+建模使用定稿的[正面](concepts/sweetheart-front.png)与[背面](concepts/sweetheart-back.png)。[Tripo 原始网格](https://studio.tripo3d.com/workspace/generate/19423209-9992-4dc9-86f3-bbc6226c6b9e)保留在工作台。以 Blender 后台运行 `art/rig_sweetheart.py -- <Tripo.glb> 90`，生成带身体和四肢骨骼的网页模型。背后的三颗星糖由游戏单独绘制，随控制命中与星落消耗更新。

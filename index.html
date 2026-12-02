@@ -40,10 +40,11 @@
               <span class="hero-stage" id="stage-saint" aria-hidden="true"></span>
               <span class="hero-caption"><strong data-copy="saint">剑圣</strong><span class="hero-sign"><canvas data-hand="sword" width="72" height="72" aria-hidden="true"></canvas><span data-copy="pickSword">并指剑诀</span></span></span>
             </label>
-            <div class="hero-slot reserved" aria-disabled="true">
-              <span class="hero-stage" aria-hidden="true"><span class="reserve-mark"><canvas data-hand="palm" width="144" height="144"></canvas></span></span>
-              <span class="hero-caption"><strong data-copy="pickReserved">待登场</strong><span class="hero-sign"><canvas data-hand="palm" width="72" height="72" aria-hidden="true"></canvas><span data-copy="pickPalm">五指张开</span></span></span>
-            </div>
+            <label class="hero-slot">
+              <input type="radio" name="hero" value="sweetheart">
+              <span class="hero-stage" id="stage-sweetheart" aria-hidden="true"></span>
+              <span class="hero-caption"><strong data-copy="sweetheart">魔女甜心</strong><span class="hero-sign"><canvas data-hand="palm" width="72" height="72" aria-hidden="true"></canvas><span data-copy="pickPalm">五指张开</span></span></span>
+            </label>
           </div>
         </fieldset>
         <p class="lead" data-copy="lead">守住封锁线。用拳脚破敌，结印甩出能量。</p>
@@ -69,6 +70,7 @@
         <div class="vital-label energy"><span id="level-label">等级 1</span><b id="xp-value">0 / 22</b></div>
         <meter id="xp" min="0" max="22" value="0" aria-label="经验"></meter>
         <div class="intent" id="intent" hidden><div class="vital-label"><span data-copy="intent">剑意</span><b id="intent-value">0 / 10</b></div><i aria-hidden="true"></i></div>
+        <div id="sugar-cores" hidden><div class="vital-label"><span data-copy="cores">星糖</span><b id="core-value"></b></div></div>
       </div>
       <div class="enemy">
         <p class="kicker" id="wave"></p>
@@ -112,6 +114,12 @@
           <button data-action="counter"><kbd>3</kbd><span data-copy="counter">剑反</span><small></small></button>
           <button data-action="rain"><kbd>4</kbd><span data-copy="rain">万剑归宗</span><small></small></button>
         </div>
+          <div class="ranged-controls palm-controls" hidden>
+            <button data-action="lift"><kbd>1</kbd><span data-copy="lift">浮空</span><small></small></button>
+            <button data-action="push"><kbd>2</kbd><span data-copy="push">横推</span><small></small></button>
+            <button data-action="gather"><kbd>3</kbd><span data-copy="gather">聚星</span><small></small></button>
+            <button data-action="starfall"><kbd>4</kbd><span data-copy="starfall">星落</span><small></small></button>
+          </div>
       </div>
     </section>
 
@@ -168,6 +176,13 @@
         <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>
         <div><dt data-copy="burst">爆印</dt><dd data-copy="burstHelp">双手在腰前靠近，再轻甩。近身也能释放，爆炸伤及附近敌人。</dd></div>
         <div><dt data-copy="chain">连弧</dt><dd data-copy="chainHelp">胸前一手叠在另一手上方，再轻甩。能量会跳向附近敌人。</dd></div>
+      </dl>
+      <dl class="guide-list palm-guide" hidden>
+        <div><dt data-copy="cores"></dt><dd data-copy="coresHelp"></dd></div>
+        <div><dt data-copy="lift"></dt><dd data-copy="liftHelp"></dd></div>
+        <div><dt data-copy="push"></dt><dd data-copy="pushHelp"></dd></div>
+        <div><dt data-copy="gather"></dt><dd data-copy="gatherHelp"></dd></div>
+        <div><dt data-copy="starfall"></dt><dd data-copy="starfallHelp"></dd></div>
       </dl>
       <dl class="guide-list sword-guide" hidden>
         <div><dt data-copy="swordBasics"></dt><dd data-copy="swordBasicsHelp"></dd></div>

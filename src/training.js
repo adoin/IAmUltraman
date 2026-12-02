@@ -26,6 +26,14 @@ export const SWORD_TRAINING=[
   {id:'rain',title:'rain',hint:'rainHelp',keys:'4',distance:8},
   TRAINING_STEPS.find(step=>step.id==='dodge'),
 ];
+const palmPoses={
+  lift:[[[28,60],[69,57]],[[27,60],[68,28]]],push:[[[27,60],[46,39]],[[27,60],[84,39]]],
+  gather:[[[16,38],[80,38]],[[42,41],[54,41]]],starfall:[[[28,13],[68,13]],[[28,53],[68,53]]],
+};
+export const PALM_TRAINING=[
+  ...['lift','push','gather','starfall'].map((id,i)=>({id,title:id,hint:id+'Help',keys:String(i+1),distance:6})),
+  {...TRAINING_STEPS[0],id:'candyFist'},{...TRAINING_STEPS[1],id:'candyHeel'},TRAINING_STEPS[3],
+];
 const swordPoses={
   sweep:[[44,41],[79,43]],cleave:[[69,14],[70,58]],
   counter:[[53,40],[54,52]],rain:[[65,40],[66,12]],
@@ -38,8 +46,8 @@ const handSeals = {
 };
 
 export function drawTrainingPose(canvas,kind,release) {
-  if(kind==='fistBlade')kind='punch';
-  if(kind==='heelBlade')kind='kick';
+  if(kind==='fistBlade'||kind==='candyFist')kind='punch';
+  if(kind==='heelBlade'||kind==='candyHeel')kind='kick';
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const pose = {...neutral};
@@ -71,6 +79,10 @@ export function drawTrainingPose(canvas,kind,release) {
       pose.wrists=[[35,24],[61,24]];
       focus=['arm0','arm1'];
     }
+  } else if(palmPoses[kind]){
+    pose.wrists=palmPoses[kind][Number(release)];
+    pose.elbows=pose.wrists.map(([x,y],i)=>[(x+pose.shoulders[i][0])/2+(i?5:-5),(y+29)/2+9]);
+    focus=['lift','push'].includes(kind)?['arm1']:['arm0','arm1'];
   } else if (swordPoses[kind]) {
     pose.elbows=[[25,48],[72,35]];
     pose.wrists=[[31,55],swordPoses[kind][Number(release)]];
@@ -115,6 +127,10 @@ export function drawTrainingPose(canvas,kind,release) {
     line([pose.shoulders[i],pose.elbows[i],pose.wrists[i]],arm,4.3);
     line([pose.hips[i],pose.knees[i],pose.ankles[i]],leg,4.3);
     circle(pose.wrists[i],3.9,arm);
+    if(palmPoses[kind] && focus.includes('arm'+i)){
+      const [x,y]=pose.wrists[i];
+      for(const dx of [-5,-2.5,0,2.5,5])line([[x+dx*.35,y],[x+dx,y-7+Math.abs(dx)*.5]],accent,1.3);
+    }
     if (swordPoses[kind] && focus.includes('arm'+i)) {
       const [x,y]=pose.wrists[i],dy=kind==='counter'&&i===1?7:-7;
       for (const dx of [-1.5,1.5]) line([[x+dx,y],[x+dx+1,y+dy]],accent,1.5);

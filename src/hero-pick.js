@@ -6,9 +6,9 @@ export function heroGesture(hands,width,height){
     const shape=swordHand(points,width,height);
     if(shape?.sign)recognized.add('saint');
     else if(category==='Closed_Fist')recognized.add('warden');
-    else if(category==='Open_Palm')recognized.add('reserved');
+    else if(category==='Open_Palm')recognized.add('sweetheart');
     else if(shape?.fist)recognized.add('warden');
-    else if(shape?.palm)recognized.add('reserved');
+    else if(shape?.palm)recognized.add('sweetheart');
   }
   return recognized.size===1?[...recognized][0]:null;
 }
@@ -26,6 +26,6 @@ export class HeroPickHold {
     this.present=!!candidate;
     const progress=Math.min(1,this.elapsed/1150);
     return {preview:this.elapsed>=180?this.candidate:null,progress,
-      confirm:candidate && candidate!=='reserved' && progress===1?candidate:null};
+      confirm:candidate && progress===1?candidate:null};
   }
 }

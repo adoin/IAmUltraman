@@ -4,6 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,CREATURES,MOVES} from './combat.js';
 import {chooseCombatTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
+import {Sweetheart} from './sweetheart.js';
 import {Warden} from './warden.js';
 import {wardenLaunch,wardenHit} from './warden-effects.js';
 import {SwordArt} from './sword-art.js';
@@ -174,11 +175,12 @@ export class BattleScene {
   async loadAssets() {
     const loader = new GLTFLoader();
     const saint=loader.loadAsync(heroURL('sword-saint'));
+    const witch=loader.loadAsync(heroURL('sweetheart'));
     const mech=loader.loadAsync(heroURL('warden'));
     const fxURL=new URL('../public/fx/combat-emission.webp',import.meta.url);
     fxURL.search=new URL(import.meta.url).search;
     const atlas=new THREE.TextureLoader().loadAsync(fxURL.href);
-    const [heroAsset,wardenAsset,emission]=await Promise.all([saint,mech,atlas,Promise.all(Object.keys(CREATURES).map(async kind => {
+    const [heroAsset,wardenAsset,witchAsset,emission]=await Promise.all([saint,mech,witch,atlas,Promise.all(Object.keys(CREATURES).map(async kind => {
       const asset = await loader.loadAsync(modelURL(kind));
       asset.hitBounds = new THREE.Box3().setFromObject(asset.scene);
       this.models.set(kind,asset);
@@ -187,7 +189,8 @@ export class BattleScene {
     this.buffs=new BuffEffects(this);
     this.sword=new SwordArt(this,heroAsset);
     this.warden=new Warden(this,wardenAsset);
-    this.roster=new HeroRoster(wardenAsset,heroAsset);
+    this.sweetheart=new Sweetheart(this,witchAsset);
+    this.roster=new HeroRoster(wardenAsset,heroAsset,witchAsset);
   }
 
   syncEnemies() {
@@ -233,13 +236,15 @@ export class BattleScene {
     this.buffs.burning(actor,enemy,time);
     const elapsed = time-(enemy.deadAt ?? time);
     root.scale.setScalar(CREATURES[enemy.kind].height*(this.battle.training?.8:1));
-    root.position.set(enemy.x,enemy.hp ? 0 : -Math.min(.47,elapsed*.49),worldZ(enemy.distance));
+    const lev=enemy.lift;
+    const lift=lev&&lev.end>time ? Math.max(0,Math.min(1,(time-lev.at)/.22,(lev.end-time)/.24))*1.5 : 0;
+    root.position.set(enemy.x,enemy.hp ? lift : -Math.min(.47,elapsed*.49),worldZ(enemy.distance));
     const angle = Math.atan2(this.battle.player.x-enemy.x,enemy.distance);
     root.rotation.y = angle;
     root.visible = enemy.hp > 0 || elapsed<.85;
     shadow.position.set(root.position.x,.026,root.position.z);
     shadow.visible = root.visible;
-    shadow.scale.setScalar(CREATURES[enemy.kind].height*.31);
+    shadow.scale.setScalar(CREATURES[enemy.kind].height*.31/(1+lift*.26));
     marker.position.set(root.position.x,.033,root.position.z);
     marker.material.opacity = enemy.attack?.phase === 'windup' ? .39 + .32*Math.sin(enemy.attack.age*15)**2 : 0;
     marker.scale.setScalar(1+(enemy.attack?.age??0)*.4);
@@ -309,10 +314,12 @@ export class BattleScene {
     if (type==='wave' && event.wave===1) {
       this.sword?.reset();
       this.warden?.driver.reset();
+      this.sweetheart?.driver.reset();
       for(const actor of this.actors.values()){actor.reaction=null;actor.nextCritical=0;}
       for (const effect of this.effects) effect.age=effect.life;
     }
 
+    if(action && MOVES[action.kind]?.gravity){this.sweetheart?.event(event);return;}
     if (action && MOVES[action.kind]?.sword) {
       this.sword?.event(event);
       return;
@@ -464,6 +471,7 @@ export class BattleScene {
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
     this.warden?.update(this.battle,tracking,motionView,activeDt);
     this.sword?.update(activeDt,tracking,motionView);
+    this.sweetheart?.update(activeDt,tracking,motionView);
     this.playerShadow.visible=playing;
     this.playerShadow.position.set(this.battle.eyeX,.024,ARENA.eyeOrigin);
     this.renderer.render(this.scene,this.camera);

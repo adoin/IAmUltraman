@@ -1,5 +1,6 @@
 const common=['ember','precision','force'];
 export const UPGRADES = {
+  sweetheart:[...common,'sugarOrbit'],
   warden:[...common,'fastCharge','extraCell','aegis'],
   saint:[...common,'swordEdge','swordRain','tempo'],
 };
@@ -16,6 +17,7 @@ export const RANK_GAIN={force:.18,basicForce:.40,edge:.35,rain:.25,chargeRate:.3
 export function upgradeValues(key,rank) {
   const scaled=n=>Number((n*rank).toFixed(2));
   switch(key){
+    case 'sugarOrbit':return {radius:scaled(.8),seconds:scaled(.22)};
     case 'ember':return {blast:scaled(FIRE.blast),tick:scaled(FIRE.tick)};
     case 'precision':return {chance:Number((100*critChanceAt(rank)).toFixed(1)),mult:Number(critMultiplierAt(rank).toFixed(2))};
     case 'force':return {basic:scaled(100*RANK_GAIN.basicForce),other:scaled(100*RANK_GAIN.force)};

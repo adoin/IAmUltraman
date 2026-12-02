@@ -1,3 +1,4 @@
+import {PalmGestures} from './palm-gestures.js';
 import {PoseHold} from './pose-hold.js';
 import {SwordGestures} from './sword-gestures.js';
 import {cameraHorizontal,bodyPose} from './body-pose.js';
@@ -25,6 +26,7 @@ function angle(a,b,c) {
 export class GestureRecognizer {
   constructor() {
     this.mode = 'forgiving';
+    this.palmGestures = new PalmGestures();
     this.swordGestures = new SwordGestures();
     this.reset();
   }
@@ -36,6 +38,7 @@ export class GestureRecognizer {
     this.lastTime = null;
     this.lastWrists = -Infinity;
     this.swordGestures.reset();
+    this.palmGestures.reset();
     this.motion = new Map();
     this.sealHold = new PoseHold();
     this.guardHold = new PoseHold();
@@ -45,11 +48,11 @@ export class GestureRecognizer {
     this.neutralUntil = 0;
   }
 
-  update(landmarks,time,width=640,height=480,swordHands=null,allowRain=true,world=null) {
+  update(landmarks,time,width=640,height=480,swordHands=null,allowRain=true,world=null,hero=null) {
     const out = {action:null,side:null,guard:false,horizontal:cameraHorizontal(landmarks),
       pose:bodyPose(landmarks,world,width,height),dodge:0,head:false,
       seal:null,charge:0,armed:false,tracking:false,legs:false,limbs:null};
-    if (!landmarks || (this.lastTime !== null && (time < this.lastTime || time-this.lastTime > 520))) this.reset();
+    if (!landmarks || (this.lastTime !== null && (time < this.lastTime || time-this.lastTime > (hero==='sweetheart'&&this.mode==='forgiving'?950:520)))) this.reset();
     this.lastTime = time;
     if (![11,12].every(index => visible(landmarks?.[index]))) {
       this.reset();
@@ -85,7 +88,12 @@ export class GestureRecognizer {
     const arms = LIMBS.map(({arm}) => arm.map(index => points[index]));
     const wrists=arms.map(arm=>arm[2]);
     let signed=[false,false];
-    if (swordHands!==null) {
+    if(hero==='sweetheart'){
+      const palm=this.palmGestures.update(wrists,LIMBS.map(l=>landmarks[l.arm[2]]),swordHands??[],time,easy);
+      signed=palm.open;
+      out.palmReady=signed.some(Boolean);
+      if(palm.action){out.action=palm.action;out.side=LIMBS[palm.index].side;out.direction=palm.direction;}
+    } else if (swordHands!==null) {
       const sword=this.swordGestures.update(wrists,LIMBS.map(l=>landmarks[l.arm[2]]),swordHands,time,easy,allowRain);
       out.swordReady=sword.ready;
       signed=sword.signed;

@@ -10,10 +10,10 @@ function swordFingers(){
   }
   return points;
 }
-test('hero choices distinguish fist, actual sword fingers, reserved palm and conflicting hands',()=>{
+test('hero choices distinguish fist, actual sword fingers, open palm and conflicting hands',()=>{
   const choice=(...hands)=>heroGesture(hands,640,480);
   const fist={category:'Closed_Fist'},palm={category:'Open_Palm'},sword={points:swordFingers(),category:'None'};
-  assert.equal(choice(fist,fist),'warden');assert.equal(choice(sword),'saint');assert.equal(choice(palm),'reserved');
+  assert.equal(choice(fist,fist),'warden');assert.equal(choice(sword),'saint');assert.equal(choice(palm),'sweetheart');
   assert.equal(choice({category:'Victory'}),null);
   assert.equal(choice(fist,sword),null);assert.equal(choice(),null);
   const folded=swordFingers(),opened=swordFingers();
@@ -21,7 +21,7 @@ test('hero choices distinguish fist, actual sword fingers, reserved palm and con
   for(const i of [13,17])for(let j=0;j<4;j++)opened[i+j].y=[.60,.55,.51,.47][j];
   opened[4]={x:.39,y:.61,z:0};
   assert.equal(choice({points:folded}),'warden');
-  assert.equal(choice({points:opened}),'reserved');
+  assert.equal(choice({points:opened}),'sweetheart');
 });
 test('only sustained available gestures confirm; brief losses pause and switching starts a fresh hold',()=>{
   const hold=new HeroPickHold();
@@ -32,7 +32,8 @@ test('only sustained available gestures confirm; brief losses pause and switchin
   assert.equal(hold.update('saint',400).progress,0);
   for(let t=650;t<=1400;t+=250)assert.equal(hold.update('saint',t).confirm,null);
   assert.equal(hold.update('saint',1550).confirm,'saint');
-  for(let t=1600;t<=3200;t+=200)assert.equal(hold.update('reserved',t).confirm,null);
+  for(let t=1600;t<2750;t+=200)assert.equal(hold.update('sweetheart',t).confirm,null);
+  assert.equal(hold.update('sweetheart',2800).confirm,'sweetheart');
   hold.update(null,3500);
   assert.equal(hold.update('warden',4000).progress,0);
 });

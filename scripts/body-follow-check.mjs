@@ -7,7 +7,7 @@ export async function checkBodyFollow(page,hero,folder) {
     const {battle,scene}=await import(document.querySelector('script[type=module]').src);
     battle.practice=true;
     battle.enemies.forEach(e=>{e.attack=null;e.arrivalAt=Infinity;});
-    window.bodyProbe={battle,root:hero==='saint'?scene.sword.actor:scene.warden.root};
+    window.bodyProbe={battle,root:hero==='saint'?scene.sword.actor:scene[hero].root};
     window.swordHands=[];
     window.setBodyFrame=(center,size,raised=true,legs=true)=>{
       const xyz={

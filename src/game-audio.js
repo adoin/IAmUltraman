@@ -1,5 +1,7 @@
 const toneByEvent = {
   fistBlade:[860,340,.15,'sine'],heelBlade:[490,830,.20,'triangle'],
+  candyFist:[690,1120,.12,'sine'],candyHeel:[460,890,.16,'triangle'],
+  lift:[370,890,.31,'sine'],push:[850,340,.22,'triangle'],gather:[310,1050,.37,'sine'],starfall:[1350,110,.45,'triangle'],
   sweep:[680,95,.28,'sawtooth'],cleave:[240,38,.32,'triangle'],
   counter:[740,1180,.22,'sine'],reflected:[1200,380,.23,'triangle'],rain:[395,1370,.65,'triangle'],
   punch:[115,55,.12,'triangle'], kick:[93,40,.19,'square'],

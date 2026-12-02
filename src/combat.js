@@ -19,7 +19,14 @@ export const WAVES = [
   [['granite-sovereign',0,14],['rust-mantis',-3,9],['frost-skipper',3,10]],
 ];
 
+export const PALM_MOVES=['lift','push','gather','starfall'];
 export const MOVES = {
+  candyFist:{gravity:true,basic:true,damage:20,release:.08,impact:.28,end:.40,reach:20,color:0xffa9ce},
+  candyHeel:{gravity:true,basic:true,damage:30,release:.11,impact:.36,end:.51,reach:20,color:0xf3b6ff},
+  lift:{gravity:true,damage:32,impact:.18,end:.42,cooldown:.83,reach:Infinity,color:0xffb3dd},
+  push:{gravity:true,damage:36,impact:.19,end:.44,cooldown:.85,reach:Infinity,color:0xd6b1ff},
+  gather:{gravity:true,damage:26,impact:.26,end:.55,cooldown:1.45,reach:Infinity,color:0xff86bd},
+  starfall:{gravity:true,damage:50,impact:.42,end:.70,cooldown:1.2,reach:Infinity,color:0xffdd89},
   punch:{damage:24,reach:3.9,impact:.15,end:.34,stagger:.28},
   kick:{damage:37,reach:4.8,impact:.25,end:.62,stagger:.65},
   pulse:{damage:46,impact:.43,release:.11,end:.58,reach:20,color:0x7fffd4},
@@ -35,6 +42,7 @@ export const MOVES = {
 };
 export const SWORD_MOVES = ['sweep','cleave','counter','rain'];
 export function heroMove(hero,kind) {
+  if(hero==='sweetheart')return kind==='punch'?'candyFist':kind==='kick'?'candyHeel':kind;
   if(hero!=='saint')return kind;
   return kind==='punch'?'fistBlade':kind==='kick'?'heelBlade':kind;
 }
@@ -86,6 +94,7 @@ export class BattleEngine {
     this.guardReadyAt = 0;
     this.action = null;
     this.intent = 0;
+    this.cores = 0;
     this.basicCritMisses=0;
     this.counterUntil = 0;
     this.enemies = [];
@@ -225,13 +234,13 @@ export class BattleEngine {
     this.guardReadyAt = this.time + .55;
   }
 
-  act(kind,side = 'right',prepared = false,{target=this.target,point=null,contact=null} = {}) {
+  act(kind,side = 'right',prepared = false,{target=this.target,point=null,contact=null,direction=0} = {}) {
     kind=heroMove(this.hero,kind);
     const move = MOVES[kind];
-    if (!this.active || !move || Boolean(move.sword)!==(this.hero==='saint') ||
+    if (!this.active || !move || Boolean(move.sword)!==(this.hero==='saint') || Boolean(move.gravity)!==(this.hero==='sweetheart') ||
         (this.action && kind!=='counter') || this.cooldown(kind) ||
         !this.enemies.some(enemy => enemy.hp>0)) return false;
-    if (kind==='rain' && this.intent<1) return false;
+    if (kind==='rain' && this.intent<1 || kind==='starfall' && this.cores<1) return false;
     if (move.sword && !target) target=this.target;
     if (target && (!this.enemies.includes(target) || target.hp<=0)) return false;
     const cost=CHARGE_COST[kind];
@@ -248,6 +257,8 @@ export class BattleEngine {
     if(move.cooldown)this.cooldowns[kind] = this.time+move.cooldown/(1+(this.progression.ranks.tempo??0)*RANK_GAIN.tempo);
     const impact = prepared && melee(kind) ? .035 : move.impact;
     const action = {kind,side,target,point,contact,prepared,impact,age:0,windup,hit:false,released:false};
+    if(kind==='push')action.direction=direction===-1||direction===1?direction:(target?.x>0?-1:1);
+    if(kind==='starfall'){action.cores=this.cores;this.cores=0;}
     if (kind==='counter') {
       this.counterUntil=this.time+1;
       action.hit=true;
@@ -266,6 +277,11 @@ export class BattleEngine {
     const {kind,target,contact} = action;
     const move = MOVES[kind];
     const bursts=[];
+    if (move.gravity && !move.basic) {
+      this.hitGravity(action,bursts);
+      for(const burst of bursts)this.detonate(burst);
+      return;
+    }
     if (kind==='sweep') {
       for (const enemy of this.enemies) if (enemy.hp>0) this.strike(action,enemy,move.damage,bursts);
       for (const burst of bursts) this.detonate(burst);
@@ -290,6 +306,41 @@ export class BattleEngine {
     for (const burst of bursts) this.detonate(burst);
   }
 
+  hitGravity(action,bursts) {
+    const {kind}=action;
+    const target=action.target?.hp>0?action.target:this.target;
+    if (!target)return;
+    action.target=target;
+    const {x,distance}=target;
+    const live=this.enemies.filter(e=>e.hp>0);
+    const ranks=this.progression.ranks;
+    const radius=kind==='starfall'?3+action.cores*2:5.8+(ranks.sugarOrbit??0)*.8;
+    const endX=clamp(x+(action.direction??0)*3.6,-ARENA.halfWidth,ARENA.halfWidth);
+    const group=live.filter(e=>e===target || (kind==='push' ?
+      Math.abs(e.distance-distance)<1.65 && (e.x-x)*action.direction>=0 && Math.abs(e.x-x)<=Math.abs(endX-x)+.6 :
+      kind!=='lift' && Math.hypot(e.x-x,e.distance-distance)<=radius));
+    if(kind!=='starfall')this.cores=Math.min(3,this.cores+1);
+    for(const [i,enemy] of group.entries()){
+      enemy.attack=null;
+      const boss=CREATURES[enemy.kind].height>=4.5;
+      if(kind==='lift' && !boss){
+        const duration=1.45+(ranks.sugarOrbit??0)*.22;
+        enemy.lift={at:this.time,end:this.time+duration};
+        enemy.staggerUntil=this.time+duration;
+      }
+      if(kind==='starfall')enemy.lift=null;
+      if(kind==='push' || kind==='gather'){
+        const offset=group.length>1?(i-(group.length-1)/2)*.55:0;
+        const dest=kind==='push'?(enemy===target?endX:enemy.x+action.direction*1.2):x+offset;
+        enemy.slide={at:this.time,x:enemy.x,z:enemy.distance,toX:clamp(dest,-ARENA.halfWidth,ARENA.halfWidth),
+          toZ:kind==='gather'?distance+Math.abs(offset)*.3:enemy.distance};
+      }
+      enemy.staggerUntil=Math.max(enemy.staggerUntil,this.time+(boss?.42:.68));
+      const mult=kind==='starfall'?(1+.63*action.cores):kind==='push'&&enemy!==target?.78:1;
+      this.strike(action,enemy,MOVES[kind].damage*mult,bursts);
+    }
+  }
+
   strike(action,enemy,baseDamage,bursts) {
     const {kind}=action;
     const move=MOVES[kind];
@@ -311,7 +362,7 @@ export class BattleEngine {
       for(const skill of ['sweep','cleave','counter'])if(this.cooldown(skill)>0)
         this.cooldowns[skill]=Math.max(this.time,this.cooldowns[skill]-ranks.tempo*RANK_GAIN.contactRecovery);
     }
-    const swordBonus=move.basic?ranks.swordEdge*RANK_GAIN.edge:kind==='rain'?ranks.swordRain*RANK_GAIN.rain:0;
+    const swordBonus=move.basic && move.sword?ranks.swordEdge*RANK_GAIN.edge:kind==='rain'?ranks.swordRain*RANK_GAIN.rain:0;
     const damage = Math.round(baseDamage*(1+ranks.force*(basic?RANK_GAIN.basicForce:RANK_GAIN.force))*(1+swordBonus)*
       (critical?critMultiplierAt(ranks.precision):1));
     enemy.hp = Math.max(0,enemy.hp-damage);
@@ -415,6 +466,13 @@ export class BattleEngine {
     }
     this.time += dt;
     this.movePlayer(dt);
+    for(const enemy of this.enemies){
+      if(!enemy.slide)continue;
+      const slide=enemy.slide, t=Math.min(1,(this.time-slide.at)/.31), ease=1-(1-t)**3;
+      enemy.x=slide.x+(slide.toX-slide.x)*ease;
+      enemy.distance=slide.z+(slide.toZ-slide.z)*ease;
+      if(t===1)enemy.slide=null;
+    }
     if(this.training && this.enemies[0])this.enemies[0].x=this.player.x;
     if(progress.capacitor) progress.capacitor.stored=Math.min(progress.maxCharge,progress.capacitor.stored+progress.chargeRate*dt);
     if(this.guardHeld && !this.action && progress.capacitor?.stored>=progress.blockCost && this.time>=this.guardReadyAt)this.guard=true;

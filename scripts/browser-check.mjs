@@ -65,9 +65,16 @@ try {
   });
   await page.keyboard.press('a');
   await page.waitForFunction(()=>window.browserCheckBattle.player.lane===-1);
-  await page.keyboard.press('e');
-  await page.waitForFunction(()=>window.browserCheckBattle.dodging);
-  await page.keyboard.press('d');
+  // Observe dodge and a lane request in the same input turn, even on a slow software renderer.
+  const locked=await page.evaluate(()=>{
+    const battle=window.browserCheckBattle;
+    const key=code=>window.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+    key('KeyE');
+    const dodging=battle.dodging,destination=battle.destinationX;
+    key('KeyD');
+    return dodging && battle.destinationX===destination;
+  });
+  assert.ok(locked);
   await page.waitForFunction(()=>!window.browserCheckBattle.dodging);
   assert.equal(await page.evaluate(()=>window.browserCheckBattle.player.lane),-1);
   await page.keyboard.press('s');
@@ -227,7 +234,10 @@ try {
   await motion.locator('#start-camera:enabled').click({timeout:60000});
   await motion.locator('#hero-hold').waitFor({state:'visible',timeout:60000});
   await motion.evaluate(()=>{window.pickFixture=[{category:'Open_Palm'}];});
-  await motion.locator('.reserved.sensed').waitFor();
+  await motion.waitForFunction(()=>{
+    if(!document.querySelector('input[value=sweetheart]').checked)return false;
+    window.pickFixture=[];return true;
+  });
   assert.equal(await motion.locator('#hud').isVisible(),false);
   await motion.locator('#cancel-pick').click();
   assert.equal(await motion.locator('#video').evaluate(el=>el.srcObject),null);
@@ -369,6 +379,48 @@ try {
   console.log('PASS all four sword signs through the synthetic camera and hand-landmark path');
   await motion.locator('#training-skip').click();
   await checkBodyFollow(motion,'saint',artifactDir);
+  await motion.reload();
+  await motion.locator('#start-camera:enabled').click({timeout:60000});
+  await motion.locator('#hero-hold').waitFor({timeout:60000});
+  await motion.evaluate(()=>{window.pickFixture=[{category:'Open_Palm'}];});
+  await motion.locator('#training-card[data-step=lift]').waitFor({timeout:60000});
+  // Change poses inside the camera fixture on adjacent samples. A slow screenshot or
+  // automation round trip must not turn a swipe into two unrelated static poses.
+  const palmMotion=async(start,end,opened)=>{
+    await motion.evaluate(({start,end,opened})=>{
+      const install=joints=>{
+        window.swordHands=[];
+        for(const [i,[x,y]] of joints.entries()){
+          Object.assign(window.motionFixture[15+i],{x,y,z:0});
+          if(!opened.includes(i))continue;
+          const hand=Array.from({length:21},()=>({x,y,z:0}));
+          for(const [base,offset] of [[5,-.018],[9,-.006],[13,.006],[17,.018]]){
+            for(let j=0;j<4;j++)hand[base+j]={x:x+offset,y:y-.026-.013*j,z:0};
+          }
+          hand[4]={x:x-.048,y:y-.024,z:0};window.swordHands.push(hand);
+        }
+      };
+      install(start);
+      const first=window.motionFrames;
+      const next=()=>window.motionFrames>=first+4?install(end):requestAnimationFrame(next);
+      requestAnimationFrame(next);
+    },{start,end,opened});
+  };
+  await palmMotion([[.38,.52],[.67,.60]],[[.38,.31],[.67,.60]],[0]);
+  await motion.locator('#training-card[data-step=push]').waitFor();
+  await palmMotion([[.42,.40],[.67,.60]],[[.26,.40],[.67,.60]],[0]);
+  await motion.locator('#training-card[data-step=gather]').waitFor();
+  await palmMotion([[.25,.40],[.75,.40]],[[.46,.40],[.54,.40]],[0,1]);
+  await motion.locator('#training-card[data-step=starfall]').waitFor();
+  assert.equal(await motion.locator('#core-value').textContent(),'★★★');
+  if(artifactDir)await motion.screenshot({path:path.join(artifactDir,'sweetheart-three-cores.png')});
+  await palmMotion([[.37,.15],[.63,.15]],[[.37,.46],[.63,.46]],[0,1]);
+  await motion.locator('#training-card[data-step=candyFist]').waitFor();
+  assert.equal(await motion.locator('#core-value').textContent(),'☆☆☆');
+  await motion.locator('#training-skip').click();
+  await checkBodyFollow(motion,'sweetheart',artifactDir);
+  assert.deepEqual(errors,[]);
+  console.log('PASS open palm chooses Sweetheart, four camera spells, spend three candy');
   await motion.close();
   await checkSwordHero(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
   await checkWardenImpact(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);

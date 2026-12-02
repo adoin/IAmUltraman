@@ -45,7 +45,10 @@ test('counter reflects every attack inside one second, and leaves damage outside
   assert.equal(e.hp,1062);tick(b,.12);b.resolveAttack(e,{kind:'surge'});assert.ok(b.hp<100);
 });
 test('ten intent schedules exactly 100 swords, and retargets to the weakest surviving unit at impact',()=>{
-  const {b,events}=saint();b.enemies[2].hp=8;b.enemies[0].hp=65;b.intent=10;
+  const {b,events}=saint();
+  // Two early kills open a random upgrade draft. Keep the last target alive even after a damage upgrade.
+  b.enemies[1].hp=b.enemies[1].maxHp=100000;
+  b.enemies[2].hp=8;b.enemies[0].hp=65;b.intent=10;
   assert.ok(b.act('rain','right',true,{target:null}));assert.equal(b.intent,0);
   for(let i=0;i<340;i++) {
     if (b.progression.draft) b.progression.choose(0,'test');

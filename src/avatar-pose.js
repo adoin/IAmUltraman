@@ -78,3 +78,18 @@ export class AvatarPose {
     }
   }
 }
+
+// Express the authored joint rotations in character axes, independent of Blender bone roll.
+export function driveJoint(bone,x,y=0,z=0) {
+  const {basis,inverse,rest,turn,angles}=bone.userData.drive;
+  turn.setFromEuler(angles.set(x,y,z));
+  bone.quaternion.copy(inverse).multiply(turn).multiply(basis).multiply(rest);
+}
+
+export function prepareJoint(body,name){
+  const bone=body.getObjectByName(name);
+  const basis=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  bone.userData.drive={basis,inverse:basis.clone().invert(),rest:bone.quaternion.clone(),
+    turn:new THREE.Quaternion(),angles:new THREE.Euler()};
+  return bone;
+}

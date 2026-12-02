@@ -41,7 +41,7 @@ h1{font-size:clamp(2.8rem,8vw,7rem);line-height:1;letter-spacing:-.08em;margin:.
 .status{color:var(--muted);font-size:.84rem;line-height:1.45}
 /* The two live characters share a transparent canvas. Fade complete silhouettes after rendering. */
 .arena.choosing{background:radial-gradient(ellipse at 25% 48%,#35444766,transparent 33%),radial-gradient(ellipse at 56% 45%,#35464166,transparent 34%),linear-gradient(165deg,#152322,#111d20 48%,#0c1619)}
-.choosing #game{background:transparent;--mask:linear-gradient(90deg,rgba(0,0,0,var(--warden-alpha,1)) 0 var(--roster-split,38%),rgba(0,0,0,var(--saint-alpha,.36)) var(--roster-split,38%) 100%);mask-image:var(--mask);-webkit-mask-image:var(--mask)}
+.choosing #game{background:transparent;--mask:linear-gradient(90deg,rgba(0,0,0,var(--warden-alpha,1)) 0 var(--split-warden,33%),rgba(0,0,0,var(--saint-alpha,.34)) var(--split-warden,33%) var(--split-saint,66%),rgba(0,0,0,var(--sweetheart-alpha,.34)) var(--split-saint,66%) 100%);mask-image:var(--mask);-webkit-mask-image:var(--mask)}
 .choosing .vignette{display:none}
 #landing{padding:clamp(48px,8dvh,82px) 4vw 10px;align-items:center;justify-items:center;background:transparent;overflow-y:auto;pointer-events:auto}
 #landing .landing-body{width:min(920px,100%);max-width:none;text-align:center;margin:auto}
@@ -60,20 +60,16 @@ h1{font-size:clamp(2.8rem,8vw,7rem);line-height:1;letter-spacing:-.08em;margin:.
 .hero-slot:has(input:focus-visible){outline:2px solid var(--mint);outline-offset:2px}
 .hero-sign{display:inline-flex;gap:.3em;align-items:center;color:#d1dfd7;font-size:clamp(.72rem,1.48vw,.91rem);line-height:1.25}
 .hero-sign canvas{width:1.55em;height:1.55em}
-.reserved{cursor:default}.reserved .hero-caption{opacity:.46}
-.reserved.sensed .hero-caption,.reserved.sensed .reserve-mark{opacity:.82}
 #cancel-pick{border-color:transparent;background:transparent;color:var(--muted);font-size:.78rem}
 .picking #start-camera{background:var(--mint);color:#133126;border-color:var(--mint);font-weight:800}
 .picking #start-keyboard{background:#162320dd;color:var(--ink);border-color:var(--line);font-weight:500}
-.reserve-mark{width:min(41%,88px);aspect-ratio:1;display:grid;place-items:center;border:1px solid #accfc941;border-radius:50%;color:#b8d4c9;background:radial-gradient(circle,#bdd5d00c,transparent);opacity:.62}
-.reserve-mark canvas{width:56%;height:56%;opacity:.7}
 #landing .lead{margin:.72rem auto 0;max-width:44rem;font-size:clamp(.8rem,1.6vw,1.02rem);line-height:1.4}
 #landing .entry-buttons{justify-content:center;gap:.6rem;margin:.82rem 0 .42rem}
 #landing .status{min-height:1.4em}
 #hero-hold{display:block;width:min(200px,65%);height:5px;margin:.35rem auto 0;accent-color:var(--mint)}
 .choosing .preview{top:62px;right:14px;bottom:auto;width:clamp(64px,10vw,104px);pointer-events:none}
 .choosing #recenter{display:none}
-@media(max-width:620px){.hero-stage{height:clamp(108px,41vw,230px)}#landing .lead{max-width:25rem}.reserve-mark{width:52%}}
+@media(max-width:620px){.hero-stage{height:clamp(108px,41vw,230px)}#landing .lead{max-width:25rem}}
 @media(max-height:520px){#landing{padding-top:44px}#landing h1{font-size:1.6rem}.hero-stage{height:clamp(76px,29dvh,135px)}.hero-select legend{margin:0}.hero-caption{padding:.2rem 0}#landing .entry-buttons,#landing .lead{margin-top:.32rem}.choosing .preview{top:45px;width:62px}}
 @media(prefers-reduced-motion:reduce){.hero-caption{transition:none}}
 .intent{margin-top:.45rem;color:#f3db9a}
@@ -201,3 +197,5 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
   .training-card{top:115px;padding:.55rem .68rem}
   .training-diagrams canvas{height:55px}
 }
+
+#sugar-cores{color:#ffc3ed;margin-top:.45rem}#core-value{letter-spacing:.16em}.palm-controls button{border-top-color:#ffacd4}
