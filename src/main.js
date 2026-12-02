@@ -4,7 +4,7 @@ import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
 import {GameAudio} from './game-audio.js';
 import {initLanguageUI,t} from './i18n.js';
-import {DRAFT_TIME,CHARGE_COST} from './progression.js';
+import {DRAFT_TIME,CHARGE_COST,upgradeValues} from './progression.js';
 import {UpgradeGestureHold} from './upgrade-gestures.js';
 import {HeroPickHold,heroGesture} from './hero-pick.js';
 import {drawRosterHands} from './hero-roster.js';
@@ -92,9 +92,13 @@ export const battle = new BattleEngine(event => {
       passTrainingStep(action.kind);
       return;
     }
-    if (critical) audio.play('critical');
-    transient = critical ? {key:'critical',suffix:' −'+damage,until:battle.time+.7} :
-      {raw:'−'+damage,until:battle.time+.45};
+    if (critical && battle.time>=(action.nextCritSound??0)) {
+      audio.play('critical');action.nextCritSound=battle.time+.24;
+    }
+    if (critical || event.forceBreak || transient?.key!=='critical' || transient.until-battle.time<.38) {
+      transient = critical || event.forceBreak ? {key:critical?'critical':'forceBreak',suffix:' −'+damage,until:battle.time+.7} :
+        {raw:'−'+damage,until:battle.time+.45};
+    }
   } else if (type==='charge-short') {
     transient = {key:'chargeShort',until:battle.time+.65};
   } else if (type==='upgrade-open') {
@@ -262,6 +266,8 @@ function updateHUD() {
   setText($('enemy-name'),training ? t('trainingTarget') : target?t(target.kind):t('clear'));
   $('enemy-hp').value = target ? target.hp/target.maxHp*100 : 0;
   setText($('remaining'),training?'':`${t('remaining')} ${alive}`);
+  $('burn-stacks').hidden=!target?.burn;
+  if(target?.burn)setText($('burn-stacks'),t('ember')+' ×'+target.burn.stacks);
   $('threat').hidden = !enemyAttacker;
   if (enemyAttacker) {
     const warning = t(enemyAttacker.attack.kind);
@@ -398,7 +404,8 @@ function updateUpgrade() {
     const key = options[index];
     const rank = battle.progression.ranks[key]+1;
     setText(button.querySelector('strong'),t(key)+' '+rank);
-    setText(button.querySelector('small'),t(key+'Help'));
+    const values=upgradeValues(key,rank);
+    setText(button.querySelector('small'),t(key+'Help').replace(/\{(\w+)\}/g,(_,name)=>values[name]));
     button.dataset.gesture = String(heldChoice.index===index);
   }
   setText($('upgrade-input'),t(mode==='keyboard'||pose.hands==='error'?'upgradeKeys':

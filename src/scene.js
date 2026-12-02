@@ -9,6 +9,7 @@ import {wardenLaunch,wardenHit} from './warden-effects.js';
 import {SwordArt} from './sword-art.js';
 import {HeroRoster} from './hero-roster.js';
 import {CombatLight} from './combat-light.js';
+import {BuffEffects} from './buff-effects.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const random = i => ((Math.sin(i*78.233)*43758.5453)%1+1)%1;
@@ -183,6 +184,7 @@ export class BattleScene {
       this.models.set(kind,asset);
     }))]);
     this.lightFX=new CombatLight(this,emission);
+    this.buffs=new BuffEffects(this);
     this.sword=new SwordArt(this,heroAsset);
     this.warden=new Warden(this,wardenAsset);
     this.roster=new HeroRoster(wardenAsset,heroAsset);
@@ -194,6 +196,7 @@ export class BattleScene {
       if (liveIds.has(id)) continue;
       this.scene.remove(actor.root,actor.marker,actor.shadow);
       actor.mixer.stopAllAction();
+      for(const flame of actor.flames??[])flame.material.dispose();
       for (const overlay of [actor.marker,actor.shadow]) {
         overlay.geometry.dispose();
         overlay.material.dispose();
@@ -227,6 +230,7 @@ export class BattleScene {
     if (!actor) return;
     const {root,mixer,shadow,marker} = actor;
     const time = this.battle.time;
+    this.buffs.burning(actor,enemy,time);
     const elapsed = time-(enemy.deadAt ?? time);
     root.scale.setScalar(CREATURES[enemy.kind].height*(this.battle.training?.8:1));
     root.position.set(enemy.x,enemy.hp ? 0 : -Math.min(.47,elapsed*.49),worldZ(enemy.distance));
@@ -301,10 +305,11 @@ export class BattleScene {
 
   event(event) {
     const {action,enemy,attack,type,item} = event;
+    this.buffs?.event(event);
     if (type==='wave' && event.wave===1) {
       this.sword?.reset();
       this.warden?.driver.reset();
-      for(const actor of this.actors.values())actor.reaction=null;
+      for(const actor of this.actors.values()){actor.reaction=null;actor.nextCritical=0;}
       for (const effect of this.effects) effect.age=effect.life;
     }
 
@@ -314,8 +319,6 @@ export class BattleScene {
     }
     if (type==='drop') {
       this.dropEffect(item);
-    } else if (type==='burn') {
-      this.spark(v(enemy.x,CREATURES[enemy.kind].height*.47,worldZ(enemy.distance)+.15),0xff7941,6);
     } else if (type==='launch') {
       wardenLaunch(this,action);
       this.kickback = .034;
@@ -454,6 +457,7 @@ export class BattleScene {
       this.camera.lookAt(0,1.65,ARENA.eyeOrigin-8.6);
     }
     this.camera.updateMatrixWorld();
+    this.buffs?.render();
     const activeTarget=this.battle.action?.target;
     this.selection=playing?(activeTarget?.hp>0?activeTarget:nearest):null;
     this.focusRing.visible = !!this.selection;

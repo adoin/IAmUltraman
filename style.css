@@ -101,6 +101,11 @@ meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
 .enemy{position:absolute;top:83px;left:50%;transform:translateX(-50%);text-align:center;width:min(31vw,290px);line-height:1.28}
 .enemy h2{font-size:clamp(.95rem,2vw,1.44rem);margin:.15em 0 .25em}
 .enemy small{display:block;margin-top:.3rem;color:var(--muted);font-size:.75rem}
+#burn-stacks{color:#ffd095}
+#buff-hits{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.buff-hit{position:absolute;white-space:nowrap;font-size:clamp(.80rem,1.8vw,1.12rem);font-weight:800;color:#ffbe78;text-shadow:0 1px 3px #25110b,0 0 7px #45220e}
+.buff-hit[data-kind="blast"]{color:#ffe2a8;font-size:clamp(.98rem,2.1vw,1.42rem)}
+.buff-hit[data-kind="retort"]{color:#a8ffe2}
 .threat{
   position:absolute;top:25%;left:50%;transform:translateX(-50%);text-align:center;max-width:80vw;
   color:var(--danger);background:#221b17e8;border:1px solid #ffb88681;border-radius:4px;

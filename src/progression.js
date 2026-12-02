@@ -8,6 +8,25 @@ export const WARD_INTERVAL = 12;
 export const DROP_TIME = .78;
 export const DROP_COLORS = {experience:0xc68bff,ward:0x78ead8,coil:0xffbc62,cell:0xffe29c,repair:0xfcb08c};
 export const CHARGE_COST = {pulse:1,lance:2,burst:2,chain:1};
+export const FIRE={ignite:6,tick:4,blast:24,radius:3.8,firstTick:.25,interval:.5,duration:3};
+export const critChanceAt=rank=>1-.76**rank;
+export const critMultiplierAt=rank=>2+.12*(rank-1);
+export const RANK_GAIN={force:.18,basicForce:.40,edge:.35,rain:.25,chargeRate:.32,contactCharge:.25,
+  tempo:.20,contactRecovery:.30,retort:16};
+export function upgradeValues(key,rank) {
+  const scaled=n=>Number((n*rank).toFixed(2));
+  switch(key){
+    case 'ember':return {blast:scaled(FIRE.blast),tick:scaled(FIRE.tick)};
+    case 'precision':return {chance:Number((100*critChanceAt(rank)).toFixed(1)),mult:Number(critMultiplierAt(rank).toFixed(2))};
+    case 'force':return {basic:scaled(100*RANK_GAIN.basicForce),other:scaled(100*RANK_GAIN.force)};
+    case 'fastCharge':return {rate:scaled(RANK_GAIN.chargeRate),refund:scaled(RANK_GAIN.contactCharge)};
+    case 'swordEdge':return {damage:scaled(100*RANK_GAIN.edge)};
+    case 'swordRain':return {damage:scaled(100*RANK_GAIN.rain)};
+    case 'tempo':return {rate:scaled(100*RANK_GAIN.tempo),seconds:scaled(RANK_GAIN.contactRecovery)};
+    case 'aegis':return {cost:Number((1/(1+.25*rank)).toFixed(2)),damage:scaled(RANK_GAIN.retort)};
+    default:return {};
+  }
+}
 
 export class Progression {
   constructor(emit,random,hero='warden') {
@@ -26,9 +45,9 @@ export class Progression {
 
   get goal() { return 22+(this.level-1)*14; }
   get maxCharge() { return this.capacitor?3+this.ranks.extraCell:0; }
-  get chargeRate() { return this.capacitor ? .8*(1+this.ranks.fastCharge*.25)+this.capacitor.bonusRate : 0; }
+  get chargeRate() { return this.capacitor ? .8+this.ranks.fastCharge*RANK_GAIN.chargeRate+this.capacitor.bonusRate : 0; }
   get blockCost() { return 1/(1+(this.ranks.aegis??0)*.25); }
-  get critChance() { return 1-.87**this.ranks.precision; }
+  get critChance() { return critChanceAt(this.ranks.precision); }
 
   gainExperience(amount) {
     this.experience += amount;

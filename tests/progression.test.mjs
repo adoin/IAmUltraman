@@ -59,7 +59,7 @@ test('capacitor spends whole cells, recharges during combat and stops during dra
   assert.equal(progress.capacitor.stored,partial);
   progress.choose(0);battle.update(.5);assert.ok(battle.act('lance'));
   progress.draft={options:['fastCharge','extraCell','force']};progress.choose(0);
-  assert.equal(progress.chargeRate,1);
+  assert.equal(progress.chargeRate,1.12);
   const before=progress.capacitor.stored;
   progress.draft={options:['fastCharge','extraCell','force']};progress.choose(1);
   assert.equal(progress.maxCharge,4);assert.equal(progress.capacitor.stored,before+1);
@@ -95,11 +95,11 @@ test('burn deals timed damage, critical hits multiply damage and spent cells rec
   const hit=events.find(event=>event.type==='hit');
   assert.equal(hit.critical,true);
   assert.ok(hit.damage>46);
-  assert.equal(enemy.hp,initial-hit.damage);
+  assert.equal(enemy.hp,initial-hit.damage-12);
   battle.update(.51);
-  assert.equal(enemy.hp,initial-hit.damage-4);
+  assert.equal(enemy.hp,initial-hit.damage-12-8);
   assert.ok(progress.capacitor.stored>3-CHARGE_COST.pulse);
-  assert.ok(events.some(event=>event.type==='burn'));
+  assert.ok(events.some(event=>event.type==='fire-damage' && event.source==='tick' && event.damage===8));
 });
 
 test('damage resets ward timing, wards stack, and remote drops require no travel',()=>{

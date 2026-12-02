@@ -1,4 +1,4 @@
-import {CHARGE_COST,Progression,WARD_INTERVAL} from './progression.js';
+import {CHARGE_COST,Progression,WARD_INTERVAL,FIRE,RANK_GAIN,critMultiplierAt} from './progression.js';
 
 export const CREATURES = {
   'cinder-walker':{hp:126,speed:1.55,reach:3.1,height:3.4,color:0xff9854,attacks:['heavy','shot']},
@@ -86,6 +86,7 @@ export class BattleEngine {
     this.guardReadyAt = 0;
     this.action = null;
     this.intent = 0;
+    this.basicCritMisses=0;
     this.counterUntil = 0;
     this.enemies = [];
     this.cooldowns = {};
@@ -244,7 +245,7 @@ export class BattleEngine {
     }
     this.dropGuard();
     const windup = cost && !prepared ? .12 : 0;
-    if(move.cooldown)this.cooldowns[kind] = this.time+move.cooldown/(1+(this.progression.ranks.tempo??0)*.12);
+    if(move.cooldown)this.cooldowns[kind] = this.time+move.cooldown/(1+(this.progression.ranks.tempo??0)*RANK_GAIN.tempo);
     const impact = prepared && melee(kind) ? .035 : move.impact;
     const action = {kind,side,target,point,contact,prepared,impact,age:0,windup,hit:false,released:false};
     if (kind==='counter') {
@@ -264,8 +265,10 @@ export class BattleEngine {
   hit(action) {
     const {kind,target,contact} = action;
     const move = MOVES[kind];
+    const bursts=[];
     if (kind==='sweep') {
-      for (const enemy of this.enemies) if (enemy.hp>0) this.strike(action,enemy,move.damage);
+      for (const enemy of this.enemies) if (enemy.hp>0) this.strike(action,enemy,move.damage,bursts);
+      for (const burst of bursts) this.detonate(burst);
       return;
     }
     if (!target || target.hp <= 0 || !this.enemies.includes(target)) {
@@ -282,11 +285,12 @@ export class BattleEngine {
       const primary = enemy === target;
       if (!primary && (!move.radius || this.rangeTo(enemy) > move.reach ||
         Math.hypot(enemy.x-target.x,enemy.distance-target.distance) > move.radius)) continue;
-      this.strike(action,enemy,move.damage*(primary?1:.65));
+      this.strike(action,enemy,move.damage*(primary?1:.65),bursts);
     }
+    for (const burst of bursts) this.detonate(burst);
   }
 
-  strike(action,enemy,baseDamage) {
+  strike(action,enemy,baseDamage,bursts) {
     const {kind}=action;
     const move=MOVES[kind];
     const impactAt={x:enemy.x,distance:enemy.distance};
@@ -296,14 +300,21 @@ export class BattleEngine {
       return;
     }
     const ranks = this.progression.ranks;
-    const critical = ranks.precision>0 && this.random()<this.progression.critChance;
-    const swordBonus=move.basic?ranks.swordEdge*.20:kind==='rain'?ranks.swordRain*.15:0;
-    const damage = Math.round(baseDamage*(1+ranks.force*.12)*(1+swordBonus)*
-      (critical?1.7+ranks.precision*.08:1));
-    enemy.hp = Math.max(0,enemy.hp-damage);
-    if (ranks.ember && enemy.hp) {
-      enemy.burn = {until:this.time+3,at:enemy.burn?.at??this.time+.5,damage:ranks.ember*2};
+    const basic=melee(kind)||move.basic;
+    const critical = ranks.precision>0 && ((basic && this.basicCritMisses>=2) || this.random()<this.progression.critChance);
+    if(basic && ranks.precision)this.basicCritMisses=critical?0:this.basicCritMisses+1;
+    if(basic && ranks.fastCharge){
+      const cap=this.progression.capacitor;
+      cap.stored=Math.min(this.progression.maxCharge,cap.stored+ranks.fastCharge*RANK_GAIN.contactCharge);
     }
+    if(basic && ranks.tempo){
+      for(const skill of ['sweep','cleave','counter'])if(this.cooldown(skill)>0)
+        this.cooldowns[skill]=Math.max(this.time,this.cooldowns[skill]-ranks.tempo*RANK_GAIN.contactRecovery);
+    }
+    const swordBonus=move.basic?ranks.swordEdge*RANK_GAIN.edge:kind==='rain'?ranks.swordRain*RANK_GAIN.rain:0;
+    const damage = Math.round(baseDamage*(1+ranks.force*(basic?RANK_GAIN.basicForce:RANK_GAIN.force))*(1+swordBonus)*
+      (critical?critMultiplierAt(ranks.precision):1));
+    enemy.hp = Math.max(0,enemy.hp-damage);
     enemy.staggerUntil = Math.max(enemy.staggerUntil,this.time + (move.stagger ?? .4));
     if (kind === 'kick' || kind==='sweep') {
       const length = this.rangeTo(enemy) || 1;
@@ -312,18 +323,27 @@ export class BattleEngine {
       enemy.distance += enemy.distance/length*push;
     }
     const smallInterrupt = CREATURES[enemy.kind].height<1.7 && damage>=22;
+    const forceBreak=!!(basic && ranks.force && enemy.hp && enemy.attack?.phase==='windup');
     if (enemy.attack && (kind==='cleave' || enemy.attack.phase==='windup' &&
-        (smallInterrupt || kind==='kick' || kind==='sweep' || kind==='lance' || !enemy.hp))) {
+        (smallInterrupt || (basic && ranks.force) || kind==='kick' || kind==='sweep' || kind==='lance' || !enemy.hp))) {
       enemy.attack = null;
       enemy.readyAt = this.time + .75;
       this.onEvent({type:'interrupt',enemy});
     }
     this.stats.hits++;
-    this.onEvent({type:'hit',action,enemy,damage,critical,impactAt});
+    this.onEvent({type:'hit',action,enemy,damage,critical,impactAt,forceBreak});
+    const erupt=ranks.ember && this.brand(action,enemy,ranks.ember,basic?2:1);
     if (!enemy.hp) this.kill(enemy);
+    if(erupt){
+      const burst={enemy,...impactAt,rank:ranks.ember};
+      // Resolve the whole direct strike before its secondary explosions.
+      if(bursts)bursts.push(burst);
+      else this.detonate(burst);
+    }
   }
 
   kill(enemy) {
+    if(enemy.deadAt!==null)return;
     enemy.deadAt = this.time;
     enemy.attack = enemy.burn = null;
     this.stats.kills++;
@@ -331,17 +351,59 @@ export class BattleEngine {
     this.progression.kill(enemy,this.time);
   }
 
+  fireDamage(enemy,amount,source) {
+    const damage=Math.min(enemy.hp,amount);
+    if(damage<=0)return;
+    enemy.hp-=damage;
+    this.onEvent({type:'fire-damage',enemy,damage,source});
+  }
+
+  brand(action,enemy,rank,marks) {
+    const prior=enemy.burn?.until>=this.time?enemy.burn:null;
+    if(action.kind==='rain'){
+      // A volley brands each target once. Later blades can still finish a burning foe.
+      action.branded??=new Set();
+      if(action.branded.has(enemy))return !enemy.hp && !!prior;
+      action.branded.add(enemy);
+    }
+    if(!prior && enemy.hp)this.fireDamage(enemy,FIRE.ignite*rank,'ignite');
+    const stacks=(prior?.stacks??0)+marks;
+    if(!enemy.hp || stacks>=3){enemy.burn=null;return true;}
+    enemy.burn={stacks,rank,at:prior?.at??this.time+FIRE.firstTick,until:this.time+FIRE.duration};
+    return false;
+  }
+
+  detonate(burst) {
+    const {enemy:origin,x,distance,rank}=burst;
+    this.onEvent({type:'fire-burst',enemy:origin,x,distance});
+    for(const enemy of this.enemies){
+      const gap=Math.hypot(enemy.x-x,enemy.distance-distance);
+      if(!enemy.hp || (enemy!==origin && gap>FIRE.radius))continue;
+      const falloff=enemy===origin?1:.75*(1-.65*gap/FIRE.radius);
+      this.fireDamage(enemy,Math.round(FIRE.blast*rank*falloff),'blast');
+      if(!enemy.hp)this.kill(enemy);
+      else if(enemy!==origin){
+        const prior=enemy.burn?.until>=this.time?enemy.burn:null;
+        enemy.burn={rank:Math.max(rank,prior?.rank??0),stacks:prior?.stacks??1,
+          at:prior?.at??this.time+FIRE.firstTick,until:this.time+FIRE.duration};
+      }
+    }
+  }
+
   updateBurn(enemy) {
     const burn = enemy.burn;
-    if (!burn || this.time<burn.at) return;
-    if (burn.at>burn.until) {
-      enemy.burn = null;
-      return;
+    if (!burn) return;
+    const due=Math.floor((Math.min(this.time,burn.until)-burn.at+1e-9)/FIRE.interval)+1;
+    if(due>0){
+      burn.at+=due*FIRE.interval;
+      this.fireDamage(enemy,due*FIRE.tick*burn.rank*burn.stacks,'tick');
+      if(!enemy.hp){
+        this.kill(enemy);
+        this.detonate({enemy,x:enemy.x,distance:enemy.distance,rank:burn.rank});
+        return;
+      }
     }
-    burn.at += .5;
-    enemy.hp = Math.max(0,enemy.hp-burn.damage);
-    this.onEvent({type:'burn',enemy});
-    if (!enemy.hp) this.kill(enemy);
+    if(this.time>=burn.until)enemy.burn=null;
   }
 
   update(dt) {
@@ -480,6 +542,16 @@ export class BattleEngine {
       this.progression.capacitor.stored-=this.progression.blockCost;
       if(this.progression.capacitor.stored<this.progression.blockCost)this.dropGuard();
       outcome = 'block';
+      if(this.progression.ranks.aegis && enemy.hp && !this.training){
+        const damage=Math.min(enemy.hp,this.progression.ranks.aegis*RANK_GAIN.retort);
+        enemy.hp-=damage;
+        this.onEvent({type:'shield-retort',enemy,damage});
+        if(!enemy.hp){
+          const burn=enemy.burn;
+          this.kill(enemy);
+          if(burn)this.detonate({enemy,x:enemy.x,distance:enemy.distance,rank:burn.rank});
+        }
+      }
     } else if (!this.practice && this.progression.barrier>0) {
       this.progression.barrier--;
       this.stats.blocked++;

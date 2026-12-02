@@ -4,6 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import {checkSwordHero} from './sword-browser-check.mjs';
 import {checkWardenImpact} from './warden-browser-check.mjs';
+import {checkBurnBuild} from './buff-browser-check.mjs';
 import {checkBodyFollow} from './body-follow-check.mjs';
 
 const artifactDir = process.env.BROWSER_ARTIFACT_DIR;
@@ -371,6 +372,7 @@ try {
   await motion.close();
   await checkSwordHero(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
   await checkWardenImpact(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
+  await checkBurnBuild(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
 } finally {
   await browser.close();
 }
