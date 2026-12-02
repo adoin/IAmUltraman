@@ -12,4 +12,4 @@ Google MediaPipe Tasks Vision 0.10.32, Pose Landmarker Lite, and Gesture Recogni
 
 Original ImageGen concepts under `art/concepts` were reconstructed as 3D models in Tripo Studio, then reduced, rigged, weighted, and animated in Blender for this project. See [the asset workflow](art/README.md) and the [Tripo Studio terms, section 5.2](https://www.tripo3d.ai/terms). The MIT license applies to the software. Tripo Studio is credited for the generated meshes.
 
-The Sword Saint and his first-person hand use the approved original character sculpt. The arena, Warden equipment, animations, effects and synthesized sounds are authored for this game. The UI uses system fonts.
+The playable Sword Saint uses the approved original character sculpt. The arena, Warden character, animations, effects and synthesized sounds are authored for this game. The UI uses system fonts.

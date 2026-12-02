@@ -29,7 +29,7 @@ const keyMoves = {
 const laneKeys = {KeyA:-1,KeyS:0,KeyD:1};
 const dodgeKeys = {KeyQ:-1,KeyE:1};
 const aimKeys = ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
-let scene;
+export let scene;
 let mode = 'keyboard';
 let loaded = false;
 let entering = false;

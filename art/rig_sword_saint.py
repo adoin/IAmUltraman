@@ -1,9 +1,8 @@
-"""Build the floating hero, pose clips, eyelid highlights and first-person hand from the approved sculpt."""
+"""Build the floating hero, pose clips, eyelid highlights from the approved sculpt."""
 from pathlib import Path
 import math
 import sys
 import bpy
-import bmesh
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -22,10 +21,6 @@ mesh.rotation_mode='XYZ'
 mesh.rotation_euler.z = -math.pi / 2
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
 mesh.name = 'SwordSaint'
-# Reserve the original geometry for the much closer first-person camera.
-hand = mesh.copy()
-hand.data = mesh.data.copy()
-bpy.context.collection.objects.link(hand)
 weld=mesh.modifiers.new('Join coincident UV borders','WELD')
 weld.merge_threshold=.000002
 bpy.ops.object.modifier_apply(modifier=weld.name)
@@ -45,30 +40,6 @@ def export(name, objects, animated=False):
     bpy.ops.export_scene.gltf(filepath=str(output / name), export_format='GLB',
         use_selection=True, export_animations=animated, export_animation_mode='NLA_TRACKS',
         export_image_format='JPEG', export_image_quality=87)
-
-# Extract the raised hand with its actual UVs. The viewmodel supplies the adjoining sleeve.
-bm = bmesh.new()
-bm.from_mesh(hand.data)
-wrist = Vector((-.201,-.104,.754))
-direction = Vector((.024,-.072,.069)).normalized()
-bmesh.ops.delete(bm,geom=[v for v in bm.verts if (v.co-wrist).length>.136 or
-    (v.co-wrist).dot(direction)<-.003 or v.co.x>-.153 or v.co.z<.731],context='VERTS')
-turn = direction.rotation_difference(Vector((.10,.84,.53)).normalized())
-for v in bm.verts:
-    v.co = turn @ (v.co-wrist) * 3.0
-bm.to_mesh(hand.data)
-bm.free()
-bpy.context.view_layer.objects.active=hand
-hand_weld=hand.modifiers.new('Join UV borders','WELD')
-hand_weld.merge_threshold=.000006
-bpy.ops.object.modifier_apply(modifier=hand_weld.name)
-hand_detail=hand.modifiers.new('First person detail','DECIMATE')
-hand_detail.ratio=min(1,4200/len(hand.data.polygons))
-bpy.ops.object.modifier_apply(modifier=hand_detail.name)
-if len(hand.data.polygons)<160:
-    raise ValueError("Hand crop missed the sculpt")
-export('sword-hand.glb',[hand])
-bpy.data.objects.remove(hand,do_unlink=True)
 
 # Coordinates are measured on the approved sculpt after turning it toward the camera.
 specs=[

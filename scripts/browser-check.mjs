@@ -22,6 +22,18 @@ try {
   });
   const capture = async name => {if (artifactDir) await page.screenshot({path:path.join(artifactDir,name+'.png')});};
   const waitForArena = () => page.waitForFunction(()=>!document.querySelector('#start-keyboard').disabled,{},{timeout:60000});
+  async function aimEnemy(index) {
+    const {x,y}=await page.evaluate(async index=>{
+      const {battle,scene}=await import(document.querySelector('script[type=module]').src);
+      await new Promise(requestAnimationFrame);
+      const actor=scene.actors.get(battle.enemies[index].id);
+      const center=actor.source.hitBounds.getCenter(scene.camera.position.clone());
+      actor.root.localToWorld(center).project(scene.camera);
+      const rect=scene.canvas.getBoundingClientRect();
+      return {x:rect.x+(.5+center.x*.5)*rect.width,y:rect.y+(.5-center.y*.5)*rect.height};
+    },index);
+    await page.mouse.move(x,y);
+  }
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
   await waitForArena();
   await capture('landing-desktop');
@@ -116,11 +128,11 @@ try {
       enemy.readyAt=enemy.staggerUntil=Infinity;
     });
   });
-  await page.mouse.move(345,515);
+  await aimEnemy(0);
   await page.locator('#reticle.locked').waitFor();
   await page.keyboard.press('1');
   await page.waitForFunction(()=>window.browserCheckBattle.enemies[0]?.hp===0&&!window.browserCheckBattle.action);
-  await page.mouse.move(1020,515);
+  await aimEnemy(1);
   await page.locator('#reticle.locked').waitFor();
   await capture('aim-right');
   await page.keyboard.press('2');
@@ -156,7 +168,7 @@ try {
     battle.enemies[2].x=0;
     battle.enemies[2].distance=2.8;
   });
-  await page.mouse.move(683,560);
+  await aimEnemy(2);
   await page.locator('#reticle.locked').waitFor();
   assert.equal(await page.locator('[data-action=pulse]').getAttribute('aria-disabled'),'false');
   await page.keyboard.press('1');
@@ -183,7 +195,7 @@ try {
     battle.action = null;
     for (const enemy of battle.enemies) enemy.readyAt = Infinity;
   });
-  await page.mouse.move(683,425);
+  await aimEnemy(0);
   await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='Granite Sovereign');
   await capture('final-boss');
   assert.deepEqual(errors,[]);
@@ -191,6 +203,7 @@ try {
   await page.close();
 
   const motion=await browser.newPage({viewport:{width:390,height:844},permissions:['camera']});
+  motion.setDefaultTimeout(30000);
   motion.on('pageerror',error=>errors.push(String(error)));
   await motion.addInitScript(()=>{
     const points=Array.from({length:33},()=>({x:0,y:0,z:0,visibility:.9,presence:.9}));
@@ -286,7 +299,10 @@ try {
     },{joints,signs});
     await motion.waitForFunction(n=>window.motionFrames>=n+2,before);
   };
-  const step=id=>motion.locator('#training-card[data-step="'+id+'"]').waitFor();
+  const step=async id=>{
+    await motion.locator('#training-card[data-step="'+id+'"]').waitFor();
+    console.log('PASS sword motion reached',id);
+  };
   await step('sweep');
   await poseSword([[.49,.38],[.68,.48]],[-1,0]);
   await poseSword([[.29,.38],[.68,.48]],[-1,0]);

@@ -36,18 +36,6 @@ function phantom(color,opacity=1) {
     opacity,toneMapped:false,depthWrite:false});
 }
 
-function sleeveMesh() {
-  const verts=[],indices=[],segments=36;
-  for(let row=0;row<7;row++) for(let i=0;i<segments;i++) {
-    const t=row/6,a=i/segments*Math.PI*2;
-    const radius=(.068+.080*t)*(1+.065*Math.sin(a*7+t*1.7)+.036*Math.cos(a*4-t));
-    verts.push(Math.cos(a)*radius,-.02-t*.47-Math.max(0,-Math.sin(a))*.024*(1-t),Math.sin(a)*radius+t*.41);
-    if(row){const j=row*segments+i,k=row*segments+(i+1)%segments;indices.push(j-segments,k-segments,j,k-segments,k,j);}
-  }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();
-  return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xf0ecdf,roughness:.91,side:THREE.DoubleSide}));
-}
-
 // A tapered translucent ribbon follows the blade across the target plane.
 function cutRibbon(vertical) {
   const pos=[],colors=[],indices=[],slices=34;
@@ -86,75 +74,69 @@ function glowTexture() {
 }
 
 export class SwordArt {
-  constructor(host,model,handAsset) {
+  constructor(host,model) {
     this.host=host;
     this.model=model;
     this.geo=bladeGeometry();
     this.matrix=new THREE.Object3D();
-    this.hands=[-1,1].map(sign=>{
-      const group=new THREE.Group(),hand=clone(handAsset.scene);
-      hand.scale.x=sign;
-      group.add(hand);
-      group.add(sleeveMesh());
-      group.scale.setScalar(.88);
-      group.visible=false;host.view.add(group);return group;
-    });
     this.rainMesh=new THREE.InstancedMesh(this.geo,phantom(gold),100);
     this.rainMesh.count=0;this.rainMesh.frustumCulled=false;host.scene.add(this.rainMesh);
     this.trails=fallingTrail();this.trails.count=0;this.trails.frustumCulled=false;
     this.trails.instanceMatrix=this.rainMesh.instanceMatrix;host.scene.add(this.trails);
     this.glow=glowTexture();
     this.falling=[];
-    this.makePortrait();
-  }
-  makePortrait() {
-    this.portrait=new THREE.Scene();
-    this.portraitActor=clone(this.model.scene);
-    this.portrait.add(this.portraitActor,new THREE.HemisphereLight(0xffe9bc,0x557a78,2.1));
-    const rim=new THREE.DirectionalLight(0xffe9c2,2.3);
-    rim.position.set(-.5,1,1);this.portrait.add(rim);
-    this.mixer=new THREE.AnimationMixer(this.portraitActor);
-    this.ultimateClip=this.mixer.clipAction(this.model.animations.find(a=>a.name==='rain'));
-    this.ultimateClip.setLoop(THREE.LoopOnce,1);
-    this.portraitCamera=new THREE.PerspectiveCamera(26,1.7,.012,4);
-    this.portraitCamera.position.set(.045,.882,.43);
-    this.portraitCamera.lookAt(.032,.866,0);
-    const texture=this.glow;
+    this.actor=clone(model.scene);
+    this.actor.name='SwordSaintPlayer';
+    this.actor.scale.setScalar(2.04);
+    this.actor.visible=false;
+    host.scene.add(this.actor);
+    this.mixer=new THREE.AnimationMixer(this.actor);
+    this.clips=Object.fromEntries(model.animations.map(clip=>[clip.name,this.mixer.clipAction(clip)]));
+    this.castingArm=this.actor.getObjectByName('ForeR');
+    const rest=this.castingArm.getWorldQuaternion(new THREE.Quaternion());
+    this.fingerAxis=vec(.022,.069,.071).normalize().applyQuaternion(rest.invert());
+    this.authoredArm=this.castingArm.quaternion.clone();
     this.eyes=['EyeLightL','EyeLightR'].map(name=>{
-      const lid=this.portraitActor.getObjectByName(name);
-      lid.material=new THREE.MeshBasicMaterial({color:0xffef9b,side:THREE.DoubleSide,toneMapped:false});
-      const flare=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false,depthTest:false,blending:THREE.AdditiveBlending,toneMapped:false}));
-      flare.scale.set(.044,.022,1);this.portrait.add(flare);
+      const lid=this.actor.getObjectByName(name);
+      lid.material=new THREE.MeshBasicMaterial({color:0xfff5b2,side:THREE.DoubleSide,toneMapped:false});
+      const flare=new THREE.Sprite(new THREE.SpriteMaterial({
+        map:this.glow,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
+      flare.scale.set(.105,.049,1);
+      host.scene.add(flare);
       return {lid,flare};
     });
-    this.target=new THREE.WebGLRenderTarget(442,260);
-    this.overlay=new THREE.Scene();
-    this.overlayCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,2);this.overlayCamera.position.z=1;
-    const material=new THREE.ShaderMaterial({
-      uniforms:{portrait:{value:this.target.texture},strength:{value:0}},transparent:true,depthTest:false,depthWrite:false,
-      vertexShader:'varying vec2 pt; void main(){pt=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader:`uniform sampler2D portrait;uniform float strength;varying vec2 pt;
-        void main(){vec4 c=texture2D(portrait,pt);float edge=1.-smoothstep(.50,1.,length((pt-.5)*2.));
-          gl_FragColor=vec4(c.rgb,c.a*strength*edge);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.panel=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);this.overlay.add(this.panel);
-    this.portraitAge=Infinity;
+    this.eyeLight=new THREE.PointLight(0xffbf46,0,.95,2);
+    host.scene.add(this.eyeLight);
+    this.reset();
   }
   reset() {
-    this.falling.length=0;this.rainMesh.count=this.trails.count=0;this.portraitAge=Infinity;
-    this.hands.forEach(hand=>{hand.visible=false;});
+    this.falling.length=0;
+    this.rainMesh.count=this.trails.count=0;
+    this.mixer.stopAllAction();
+    this.clips.float.reset().play();
+    this.pose=null;this.turn=0;this.lookTime=0;
+    this.actor.visible=false;
+    this.setEyes(false);
+  }
+  setEyes(lit) {
+    for(const {lid,flare} of this.eyes) lid.visible=flare.visible=lit;
+    if(!lit)this.eyeLight.intensity=0;
+  }
+  playPose(kind,duration) {
+    const next=this.clips[kind];
+    if (this.pose && this.pose!==next)this.pose.fadeOut(.12);
+    next.reset().setLoop(THREE.LoopOnce,1).setDuration(duration).fadeIn(.08).play();
+    this.pose=next;
   }
   event(event) {
     const {action,enemy,type}=event;
     if (type==='blade-fall') {this.falling.push({blade:event.blade,age:0});return;}
     if (!action || !['sweep','cleave','counter','rain'].includes(action.kind)) return;
     if (type==='action') {
-      if (action.kind==='rain') {
-        this.portraitAge=0;this.ultimateClip.reset().play();
-      } else this.stroke(action);
+      const duration=action.kind==='rain'?.85+action.blades*.024:action.kind==='counter'?1:.52;
+      this.playPose(action.kind,duration);
+      if(action.kind==='rain') this.lookTime=duration;
+      else this.stroke(action);
     } else if (type==='hit') {
       if (action.kind==='rain' && action.fallen%3!==1 && enemy.hp>0) return;
       const pos=centerOf(enemy);
@@ -222,28 +204,39 @@ export class SwordArt {
     };
     update(0);this.host.effects.push({root,age:0,life:.26,update});
   }
-  update(dt,tracking,motion) {
-    const {battle}=this.host;
-    const active=battle.status==='playing'&&battle.hero==='saint';
-    this.portraitAge+=dt;
-    const {action}=battle,phase=action?Math.sin(Math.PI*clamp(action.age/.52,0,1)):0;
-    this.hands.forEach((hand,i)=>{
-      const sign=i===0?-1:1,side=i===0?'left':'right',w=tracking?.limbs?.[side]?.hand;
-      hand.visible=active&&(!motion||!!w);
-      if (!hand.visible) return;
-      const wide=Math.min(.54,this.host.viewCamera.aspect*.45);
-      let x=sign*wide,y=-.39,z=-1.04,roll=sign*.22,pitch=.12;
-      if (motion && w) {
-        x+=clamp(w.x,-1.5,1.5)*.29;y=clamp(-.16-w.y*.33,-.69,.22);z-=clamp(w.depth,0,1.2)*.35;
-      } else if (battle.counterUntil>battle.time) {x=sign*.21;y=-.19+sign*.10;roll=-sign*.67;}
-      else if (action?.side===side) {
-        if (action.kind==='sweep') {x-=sign*phase*.58;roll-=sign*phase*1.05;}
-        if (action.kind==='cleave') {pitch-=.65*phase;y+=.32*Math.cos(clamp(action.age/.48,0,1)*Math.PI)*phase;}
-        if (action.kind==='rain') {y+=.29;pitch=.70;roll=sign*.08;}
+  update(dt) {
+    const {battle,clock}=this.host;
+    this.actor.visible=battle.status==='playing' && battle.hero==='saint';
+    this.lookTime=Math.max(0,this.lookTime-dt);
+    // The camera stays behind the player. The caster pivots and looks back over his shoulder.
+    const glow=this.actor.visible && this.lookTime>0;
+    const desired=glow?smooth(clamp(this.lookTime/.32,0,1)):0;
+    this.turn=THREE.MathUtils.lerp(this.turn,desired,1-Math.exp(-dt*12));
+    const yaw=Math.PI-this.turn*2.47;
+    this.actor.rotation.set(0,yaw,-battle.dodgeOffset*.13);
+    this.actor.position.set(battle.eyeX,.31+Math.sin(battle.time*2)*.04,ARENA.eyeOrigin);
+    this.castingArm.quaternion.copy(this.authoredArm);
+    if(this.actor.visible)this.mixer.update(dt);
+    this.authoredArm.copy(this.castingArm.quaternion);
+    this.setEyes(glow);
+    if(glow){
+      // Keep the actual sword fingers pointing into the falling blades as the body turns.
+      const world=this.castingArm.getWorldQuaternion(new THREE.Quaternion());
+      const adjust=new THREE.Quaternion().setFromUnitVectors(this.fingerAxis.clone().applyQuaternion(world),vec(0,1,0));
+      const parent=this.castingArm.parent.getWorldQuaternion(new THREE.Quaternion());
+      this.castingArm.quaternion.slerp(parent.invert().multiply(adjust).multiply(world),this.turn);
+      this.actor.updateMatrixWorld(true);
+      for(const {lid,flare} of this.eyes){
+        lid.skeleton.update();
+        lid.localToWorld(lid.getVertexPosition(8,flare.position));
+        flare.position.x+=Math.sin(yaw)*.012;
+        flare.position.z+=Math.cos(yaw)*.012;
+        flare.material.opacity=.91+.08*Math.sin(clock*6);
       }
-      hand.position.lerp(vec(x,y,z),motion?1-Math.exp(-dt*20):1);
-      hand.rotation.set(pitch,sign*-.23,roll);
-    });
+      this.eyeLight.position.copy(this.eyes[0].flare.position).lerp(this.eyes[1].flare.position,.5);
+      this.eyeLight.position.x+=Math.sin(yaw)*.17;this.eyeLight.position.z+=Math.cos(yaw)*.17;
+      this.eyeLight.intensity=.065*this.turn;
+    }
     for (const f of this.falling) f.age+=dt;
     this.falling=this.falling.filter(f=>f.age<.30);
     this.rainMesh.count=this.trails.count=this.falling.length;
@@ -256,26 +249,5 @@ export class SwordArt {
       m.updateMatrix();this.rainMesh.setMatrixAt(i,m.matrix);
     });
     if (this.falling.length) this.rainMesh.instanceMatrix.needsUpdate=true;
-    if (active&&this.portraitAge<1.35) this.mixer.update(dt);
-  }
-  drawPortrait() {
-    if (this.portraitAge>=1.35 || this.host.battle.hero!=='saint' || this.host.battle.status!=='playing') return;
-    const r=this.host.renderer;
-    this.portraitActor.updateMatrixWorld(true);
-    for (const {lid,flare} of this.eyes) {
-      lid.skeleton.update();
-      lid.localToWorld(lid.getVertexPosition(8,flare.position));
-      flare.position.z+=.002;
-      flare.material.opacity=.82+.15*Math.sin(this.portraitAge*8);
-    }
-    const alpha=r.getClearAlpha(),color=r.getClearColor(new THREE.Color());
-    r.setRenderTarget(this.target);r.setClearColor(0x000000,0);r.clear();
-    r.render(this.portrait,this.portraitCamera);r.setRenderTarget(null);r.setClearColor(color,alpha);
-    const aspect=this.host.camera.aspect;
-    const w=aspect<1?.49:.34;
-    this.panel.scale.set(w,w*aspect/1.7,1);
-    this.panel.position.set(-1+w,.04,0);
-    this.panel.material.uniforms.strength.value=Math.min(1,this.portraitAge/.09,(1.35-this.portraitAge)/.28);
-    r.render(this.overlay,this.overlayCamera);
   }
 }

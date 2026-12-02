@@ -1,6 +1,6 @@
 # 裂域回响 美术
 
-剑圣的定稿在 `concepts/sword-saint.png`，修正手势后的 Tripo 高模在 `models/sword-saint.glb`。用 Blender 运行 `blender -b --factory-startup -P art/rig_sword_saint.py` 可生成网页用的蒙皮模型和第一人称剑诀手。左右眼睑的发光网格跟随头骨，万剑归宗时由渲染器点亮。
+剑圣的定稿在 `concepts/sword-saint.png`，修正手势后的 Tripo 高模在 `models/sword-saint.glb`。用 Blender 运行 `blender -b --factory-startup -P art/rig_sword_saint.py` 可生成网页用的蒙皮模型和技能动作。左右眼睑的发光网格跟随场内角色的头骨，万剑归宗时点亮。
 
 角色概念图均由内置 ImageGen 生成。每张都是单体、无背景道具、全身中立姿势的建模参考。Tripo Studio 用对应概念输入进行图生 3D，所有素材均为本项目设计。
 

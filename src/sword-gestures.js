@@ -53,7 +53,8 @@ export class SwordGestures {
     for (let i=0;i<2;i++) {
       if (!ready[i]) continue;
       const w=wrists[i], history=this.tracks[i];
-      const sky=w.y<-.48 && this.signs[i].vertical<-.62;
+      const raised=easy?-.32:-.48;
+      const sky=w.y<raised && this.signs[i].vertical<-.62;
       if (!sky && this.skyLocked[i]) {
         this.tracks[i]=[];this.skyAt[i]=null;
         if(w.y>-.2) this.skyLocked[i]=false;
@@ -64,7 +65,7 @@ export class SwordGestures {
       if (action || counter || time<this.quietUntil) continue;
       if (allowRain && sky && !this.skyLocked[i] && time-this.skyAt[i]>=(easy?430:540)) {
         action='rain';this.skyLocked[i]=true;
-      } else if (history.some(p=>p.y<-.46 && w.y-p.y>(easy?.50:.68) && w.y-p.y>Math.abs(w.x-p.x)*.9)) action='cleave';
+      } else if (history.some(p=>p.y<raised && w.y-p.y>(easy?.50:.68) && w.y-p.y>Math.abs(w.x-p.x)*.9)) action='cleave';
       else if (history.some(p=>Math.abs(p.x)<.96 && p.y>-.24 && p.y<1.1 &&
         Math.abs(w.x-p.x)>(easy?.47:.65) && Math.abs(w.x-p.x)>Math.abs(w.y-p.y)*1.35)) action='sweep';
       if (action) sideIndex=i;

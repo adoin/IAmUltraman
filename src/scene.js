@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {ARENA,CREATURES,MOVES,isMelee} from './combat.js';
+import {ARENA,CREATURES,MOVES} from './combat.js';
 import {chooseScreenTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
+import {Warden} from './warden.js';
 import {SwordArt} from './sword-art.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
@@ -37,14 +38,11 @@ export class BattleScene {
     this.camera.position.set(0,1.8,1.6);
     this.camera.lookAt(0,1.32,-6);
     this.scene.add(this.camera);
-    this.view = new THREE.Scene();
-    this.viewCamera = new THREE.PerspectiveCamera(61,1,.025,16);
-    this.view.add(new THREE.HemisphereLight(0xffe8c4,0x4c9892,2.6));
-    const handKey = new THREE.DirectionalLight(0xffd4a6,2.5);
-    handKey.position.set(-2,3,1);
-    this.view.add(handKey);
     this.makeArena();
-    this.makeViewmodel();
+    this.warden=new Warden(this);
+    this.playerShadow=this.mesh(new THREE.CircleGeometry(.48,30),new THREE.MeshBasicMaterial({
+      color:0x111c19,transparent:true,opacity:.34,depthWrite:false}),this.scene);
+    this.playerShadow.rotation.x=-Math.PI/2;
     this.resize = new ResizeObserver(() => this.resizeViewport());
     this.resize.observe(canvas);
     this.resizeViewport();
@@ -56,11 +54,9 @@ export class BattleScene {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
     this.renderer.setSize(width,height,false);
     const aspect = width/height;
-    this.camera.aspect = this.viewCamera.aspect = aspect;
+    this.camera.aspect = aspect;
     this.camera.fov = aspect < 1 ? 67 : 61;
-    this.viewCamera.fov = aspect < 1 ? 72 : 61;
     this.camera.updateProjectionMatrix();
-    this.viewCamera.updateProjectionMatrix();
   }
 
   mesh(geometry,material,parent,x=0,y=0,z=0) {
@@ -168,66 +164,15 @@ export class BattleScene {
     }
   }
 
-  makeViewmodel() {
-    const leather = standard(0x263335,.88,.18);
-    const plate = standard(0x7f8880,.39,.72);
-    const seal = lightMaterial(0x8bffda);
-    const bronze = standard(0xc39254,.38,.59);
-    this.gloves = [-1,1].map(side => {
-      const hand = new THREE.Group();
-      this.view.add(hand);
-      const forearm = this.mesh(new THREE.CylinderGeometry(.15,.195,.88,7),leather,hand,0,-.41,0);
-      forearm.rotation.x = -Math.PI*.25;
-      this.box(.3,.45,.24,plate,hand,0,-.27,.07).rotation.x = -.62;
-      this.box(.24,.05,.13,bronze,hand,0,-.17,.208).rotation.x = -.37;
-      this.mesh(new THREE.IcosahedronGeometry(.156,1),leather,hand,0,.02,-.045).scale.set(1.12,.9,.73);
-      this.box(.27,.11,.1,plate,hand,0,.086,-.14);
-      for (let i=0;i<3;i++) this.box(.055,.052,.026,seal,hand,(i-1)*.07,.088,-.202);
-      this.mesh(new THREE.IcosahedronGeometry(.085,0),leather,hand,-side*.156,-.006,-.027);
-      hand.userData.fingers = Array.from({length:4},(_,i) => {
-        const joint = new THREE.Group();
-        joint.position.set((i-1.5)*.07,.102,-.10);
-        hand.add(joint);
-        this.box(.051,.107,.065,leather,joint,0,.046,0);
-        this.box(.047,.072,.059,plate,joint,0,.124,.013);
-        return joint;
-      });
-      return hand;
-    });
-    this.boots = [-1,1].map(side => {
-      const boot = new THREE.Group();
-      this.view.add(boot);
-      this.box(.23,.25,.69,leather,boot,0,0,-.18);
-      this.box(.249,.075,.76,plate,boot,0,-.11,-.16);
-      this.box(.24,.133,.23,plate,boot,0,.095,-.45);
-      this.box(.17,.026,.17,bronze,boot,0,.174,-.365);
-      this.box(.18,.036,.1,seal,boot,-side*.009,.19,-.29);
-      boot.visible = false;
-      return boot;
-    });
-    this.seal = new THREE.Group();
-    this.seal.position.set(0,-.24,-1.55);
-    this.view.add(this.seal);
-    for (const [radius,tube,sides] of [[.21,.012,6],[.28,.008,3],[.32,.008,24]]) {
-      this.mesh(new THREE.TorusGeometry(radius,tube,5,sides),lightMaterial(0x95ffd6),this.seal);
-    }
-    this.seal.visible = false;
-    this.shield = this.mesh(new THREE.RingGeometry(.34,.36,6),new THREE.MeshBasicMaterial({
-      color:0x95ffd6,transparent:true,opacity:.78,side:THREE.DoubleSide,
-    }),this.view,0,-.14,-1.58);
-    this.shield.visible = false;
-  }
-
   async loadAssets() {
     const loader = new GLTFLoader();
-    const heroes=Promise.all(['sword-saint','sword-hand'].map(kind=>
-      loader.loadAsync(new URL('../public/models/heroes/'+kind+'.glb',import.meta.url).href)));
-    const [heroAssets]=await Promise.all([heroes,Promise.all(Object.keys(CREATURES).map(async kind => {
+    const saint=loader.loadAsync(new URL('../public/models/heroes/sword-saint.glb',import.meta.url).href);
+    const [heroAsset]=await Promise.all([saint,Promise.all(Object.keys(CREATURES).map(async kind => {
       const asset = await loader.loadAsync(modelURL(kind));
       asset.hitBounds = new THREE.Box3().setFromObject(asset.scene);
       this.models.set(kind,asset);
     }))]);
-    this.sword=new SwordArt(this,...heroAssets);
+    this.sword=new SwordArt(this,heroAsset);
     this.showDemo();
   }
 
@@ -354,7 +299,7 @@ export class BattleScene {
       if (bounds.left>1 || bounds.right<0 || bounds.top>1 || bounds.bottom<0) continue;
       const contact = this.hitRay.ray.intersectBox(box,v());
       const depth = this.camera.position.distanceTo(contact??center);
-      if (CREATURES[enemy.kind].height<1.7 && depth<4.8) bounds.top -= .10;
+      if (CREATURES[enemy.kind].height<1.7 && this.battle.rangeTo(enemy)<4.8) bounds.top -= .10;
       candidates.push({enemy,bounds,box,center,contact,depth});
     }
     const match = chooseScreenTarget(point,candidates,tolerance);
@@ -391,7 +336,8 @@ export class BattleScene {
     } else if (type==='launch') {
       const move = MOVES[action.kind];
       const sign = action.side==='left'?-1:1;
-      this.projectile(v(this.battle.eyeX+sign*.4,1.55,ARENA.eyeOrigin-1.34),
+      const hand=this.warden.arms[sign<0?0:1].fore;
+      this.projectile(hand.localToWorld(v(0,-.28,-.03)),
         this.impactPoint(action),move.color,move.impact-move.release,action.kind);
       this.kickback = .034;
     } else if (type==='enemy-launch' && attack.kind==='shot') {
@@ -519,132 +465,33 @@ export class BattleScene {
       this.cameraLaneX = comfort ? player.x :
         THREE.MathUtils.lerp(this.cameraLaneX,player.x,1-Math.exp(-dt*16));
     }
-    this.camera.position.x = this.cameraLaneX+dodgeOffset*(comfort?.44:1);
-    this.camera.position.z = ARENA.eyeOrigin;
-    const bob = motionView||comfort ? 0 : this.kickback*Math.sin(this.clock*65);
-    this.camera.position.y = 1.68+bob;
-    const nearest = this.battle.target;
-    const distance = nearest ? this.battle.rangeTo(nearest) : Infinity;
-    const height = nearest ? CREATURES[nearest.kind].height : 2;
-    const nearSmall = height<1.7 ? THREE.MathUtils.clamp((6-distance)/3.4,0,1) : 0;
-    const focus = motionView ? .62 : distance<5 && height>4 ? 2.25 : 1.71-nearSmall*1.58;
-    this.focusY = THREE.MathUtils.lerp(this.focusY??1.71,focus,1-Math.exp(-dt*3.2));
-    this.camera.lookAt(this.camera.position.x,this.focusY,ARENA.eyeOrigin-8.6);
+    const playing=this.battle.status==='playing';
+    const nearest=this.battle.target;
+    if (playing) {
+      const narrow=this.camera.aspect<.88;
+      const shoulder=narrow ? .77 : 1.30;
+      const eye=this.cameraLaneX+shoulder+dodgeOffset*.15;
+      this.camera.position.set(eye,narrow?2.24:2.16,ARENA.eyeOrigin+(narrow?4.45:4.12));
+      if (!comfort) this.camera.position.y+=this.kickback*.18*Math.sin(this.clock*51);
+      const focusDepth=THREE.MathUtils.clamp(nearest?.distance??8,ARENA.clearance,11);
+      const focusHeight=nearest?Math.min(2,CREATURES[nearest.kind].height*.52):1.3;
+      const blend=1-Math.exp(-dt*5.8);
+      this.focusY=THREE.MathUtils.lerp(this.focusY??focusHeight,focusHeight,blend);
+      this.focusDepth=THREE.MathUtils.lerp(this.focusDepth??focusDepth,focusDepth,blend);
+      this.camera.lookAt(this.cameraLaneX+.035,this.focusY,worldZ(this.focusDepth));
+    } else {
+      this.camera.position.set(0,1.68,ARENA.eyeOrigin);
+      this.camera.lookAt(0,1.65,ARENA.eyeOrigin-8.6);
+    }
+    this.camera.updateMatrixWorld();
     this.selection = this.battle.status==='playing' ?
       (this.battle.training ? nearest : this.aimAt(point,tolerance).target) : null;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
-    if (this.battle.hero==='saint') {
-      for (const part of [...this.gloves,...this.boots,this.seal,this.shield]) part.visible=false;
-    } else if (motionView && (!this.battle.action || this.battle.action.prepared)) this.animateTrackedViewmodel(tracking,dt);
-    else this.animateViewmodel(tracking);
-    this.sword?.update(activeDt,tracking,motionView);
-    this.renderer.autoClear = true;
+    this.warden.update(this.battle,tracking,motionView,activeDt);
+    this.sword?.update(activeDt);
+    this.playerShadow.visible=playing;
+    this.playerShadow.position.set(this.battle.eyeX,.024,ARENA.eyeOrigin);
     this.renderer.render(this.scene,this.camera);
-    this.renderer.autoClear = false;
-    this.renderer.clearDepth();
-    this.renderer.render(this.view,this.viewCamera);
-    this.sword?.drawPortrait();
-  }
-
-  animateTrackedViewmodel(tracking,dt) {
-    const {action,status,guard} = this.battle;
-    const display = status==='playing';
-    const alpha = 1-Math.exp(-dt*19);
-    const clamp = THREE.MathUtils.clamp;
-    const wide = this.camera.aspect<.88 ? .27 : .43;
-    for (const [index,hand] of this.gloves.entries()) {
-      const side = index===0 ? 'left' : 'right';
-      const sign = index===0 ? -1 : 1;
-      const {hand:wrist,foot} = tracking?.limbs?.[side]??{};
-      const thrust = clamp(wrist?.depth??0,-.1,1.25);
-      hand.visible = display&&!!wrist;
-      if (wrist) {
-        const y = clamp(-.24-wrist.y*.37,-.78,.27);
-        hand.position.lerp(v(sign*wide+clamp(wrist.x,-1.55,1.55)*.35,y,-1.04-thrust*.55),alpha);
-        hand.rotation.set(.18-thrust*.59,sign*.15,-sign*.13-clamp(wrist.x,-1,1)*.22);
-        const open = tracking.seal||tracking.armed;
-        hand.userData.fingers.forEach((finger,i)=>{finger.rotation.set(open?.11+i*.075:1.68,0,0);});
-      }
-      const boot = this.boots[index];
-      boot.visible = display&&!!foot&&action?.kind==='kick'&&action.side===side;
-      if (boot.visible) {
-        const depth = clamp(foot.depth,0,1.5);
-        const y = clamp(-.62-(foot.y-1)*.36,-1.22,.05);
-        boot.position.set(sign*.29+clamp(foot.x,-1.6,1.6)*.39,y,-1.06-depth*.68);
-        boot.rotation.set(-.36+depth*.65,sign*.14,sign*.1);
-      }
-    }
-    this.seal.visible = display&&!!tracking?.seal&&(!action||!action.released);
-    if (this.seal.visible) {
-      const left = this.gloves[0].position, right = this.gloves[1].position;
-      this.seal.position.lerp(v().addVectors(left,right).multiplyScalar(.5),alpha);
-      this.seal.scale.setScalar(.5+tracking.charge*.7);
-      this.seal.rotation.z = this.clock*1.7;
-      this.seal.children.forEach(mesh=>mesh.material.color.set(MOVES[tracking.seal].color));
-    }
-    this.shield.visible = display&&guard;
-  }
-
-  animateViewmodel(tracking) {
-    const {action,status,guard} = this.battle;
-    const display = status==='playing';
-    const move = action && MOVES[action.kind];
-    const skill = action && !isMelee(action.kind);
-    const forming = display && (tracking?.seal || skill);
-    const tight = action ? Math.max(0,1-Math.abs((action.age-action.windup-move.impact)/(move.end*.54))) : 0;
-    const hold = skill && action.age < action.windup + move.release;
-    const step = Math.sin(this.clock*2.4)*.014;
-    const formingKind = skill ? action.kind : tracking?.seal;
-    const reachX = action?.point ? (action.point.x-.5)*Math.min(1.4,this.viewCamera.aspect)*tight : 0;
-    const reachY = action?.point ? (.56-action.point.y)*tight*.64 : 0;
-    for (const [i,hand] of this.gloves.entries()) {
-      const side = i===0?-1:1;
-      const chosen = action?.side === (side<0?'left':'right');
-      const base = this.camera.aspect<.88?.32:.48;
-      hand.visible = display;
-      hand.position.set(side*base,-.55+step*side,-.99);
-      hand.rotation.set(.15,side*.18,-side*.13);
-      const open = forming && (hold || !action || chosen);
-      hand.userData.fingers.forEach((finger,index) => {
-        finger.rotation.x = open ? .11+index*.075 : 1.68;
-        finger.rotation.z = open ? (index-1.5)*.075 : 0;
-      });
-      if (guard) {
-        hand.position.y += .32;
-        hand.rotation.z = -side*.31;
-      } else if (action?.kind==='punch' && chosen) {
-        hand.position.set(side*(base-.18*tight),-.51+.26*tight,-.98-.66*tight);
-        hand.position.x += reachX;
-        hand.position.y += reachY;
-        hand.rotation.x -= .6*tight;
-      } else if (forming) {
-        const bind = hold || !action;
-        const y = ({pulse:-.27,lance:-.06,burst:-.56,chain:-.23})[formingKind]??-.27;
-        hand.position.x = side*(bind?.19:base+.15*tight);
-        hand.position.y = bind ? y+(formingKind==='chain'?side*.08:0) : -.34+.13*tight;
-        hand.position.z = bind ? -1.36 : -.96-(chosen?.52:.27)*tight;
-        hand.rotation.z = -side*(bind?.55:.19);
-        hand.rotation.x = bind?.31:-.48*tight;
-      }
-      const boot = this.boots[i];
-      boot.visible = display && action?.kind==='kick' && chosen;
-      if (boot.visible) {
-        boot.position.set(side*(.30-.24*tight),-.86+.59*tight,-.88-.83*tight);
-        boot.position.x += reachX;
-        boot.position.y += reachY;
-        boot.rotation.set(-.4+1.0*tight,side*.16,side*.12);
-      }
-    }
-    this.seal.visible = !!(forming && (tracking?.seal || hold));
-    if (this.seal.visible) {
-      const charge = hold ? Math.min(1,.18+action.age/(action.windup+move.release)) : tracking?.charge??0;
-      this.seal.scale.setScalar(.50+charge*.7);
-      this.seal.rotation.z = this.clock*1.7;
-      const kind = formingKind;
-      this.seal.position.y = ({pulse:-.27,lance:-.06,burst:-.55,chain:-.23})[kind]??-.27;
-      this.seal.children.forEach(mesh => mesh.material.color.set(MOVES[kind].color));
-    }
-    this.shield.visible = display && guard;
   }
 }
