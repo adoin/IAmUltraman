@@ -206,6 +206,12 @@ try {
             if(message.type==='frame'){
               message.bitmap.close();
               window.motionFrames++;
+              if(message.heroSelect){
+                const candidates=window.pickFixture??[];
+                queueMicrotask(()=>this.onmessage?.({data:{type:'result',heroSelect:true,epoch:message.epoch,
+                  time:message.time,width:640,height:480,candidates}}));
+                return;
+              }
               queueMicrotask(()=>this.onmessage?.({data:{type:'result',epoch:message.epoch,time:message.time,
                 width:640,height:480,points:window.motionFixture,worldPoints:window.motionWorld??null,
                 handPoints:message.sword?window.swordHands??[]:[]}}));
@@ -218,6 +224,15 @@ try {
   await motion.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
   await motion.bringToFront();
   await motion.locator('#start-camera:enabled').click({timeout:60000});
+  await motion.locator('#hero-hold').waitFor({state:'visible',timeout:60000});
+  await motion.evaluate(()=>{window.pickFixture=[{category:'Open_Palm'}];});
+  await motion.locator('.reserved.sensed').waitFor();
+  assert.equal(await motion.locator('#hud').isVisible(),false);
+  await motion.locator('#cancel-pick').click();
+  assert.equal(await motion.locator('#video').evaluate(el=>el.srcObject),null);
+  await motion.locator('#start-camera').click();
+  await motion.locator('#hero-hold').waitFor();
+  await motion.evaluate(()=>{window.pickFixture=[{category:'Closed_Fist'}];});
   try {
     await motion.locator('#training-card[data-step="punch"]').waitFor({timeout:60000});
   } catch(error) {
@@ -288,8 +303,19 @@ try {
   await checkBodyFollow(motion,'warden',artifactDir);
   await motion.reload();
   await motion.locator('#start-camera:enabled').waitFor();
-  await motion.locator('input[value=saint]').check();
   await motion.locator('#start-camera').click();
+  await motion.locator('#hero-hold').waitFor();
+  await motion.evaluate(()=>{
+    const points=Array.from({length:21},()=>({x:.5,y:.7,z:0}));
+    for(const [i,x,fold] of [[5,.46,false],[9,.49,false],[13,.52,true],[17,.55,true]]){
+      const ys=fold?[.60,.57,.61,.64]:[.60,.55,.51,.47];
+      for(let j=0;j<4;j++)points[i+j]={x,y:ys[j],z:0};
+    }
+    window.pickFixture=[{points,category:'None'}];
+  });
+  await motion.waitForFunction(()=>document.querySelector('input[value="saint"]').checked &&
+    document.querySelector('#landing').hidden===false);
+  if(artifactDir)await motion.screenshot({path:path.join(artifactDir,'roster-gesture-preview.png')});
   const poseSword=async (joints,signs)=>{
     const before=await motion.evaluate(({joints,signs})=>{
       for(const [i,[x,y]] of joints.entries()) Object.assign(window.motionFixture[15+i],{x,y,z:-.03});

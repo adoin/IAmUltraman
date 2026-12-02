@@ -13,7 +13,7 @@
   </script>
 </head>
 <body>
-  <main class="arena" id="arena">
+  <main class="arena choosing" id="arena">
     <canvas id="game" aria-label="第三人称战斗场景" tabindex="-1"></canvas>
     <div class="vignette" aria-hidden="true"></div>
     <header class="topbar">
@@ -27,18 +27,33 @@
 
     <section class="landing" id="landing" aria-labelledby="welcome-title">
       <div class="landing-body">
-        <p class="kicker" data-copy="location">北闸 · 封锁区</p>
         <h1 id="welcome-title" data-copy="title">裂域回响</h1>
-        <p class="lead" data-copy="lead">守住封锁线。用拳脚破敌，结印甩出能量。</p>
-        <fieldset class="hero-select"><legend data-copy="hero">英雄</legend>
-          <label><input type="radio" name="hero" value="warden" checked><span data-copy="warden">守门人</span></label>
-          <label><input type="radio" name="hero" value="saint"><span data-copy="saint">剑圣</span></label>
+        <fieldset class="hero-select"><legend data-copy="pickHero">选择英雄</legend>
+          <div class="roster-grid">
+            <label class="hero-slot">
+              <input type="radio" name="hero" value="warden" checked>
+              <span class="hero-stage" id="stage-warden" aria-hidden="true"></span>
+              <span class="hero-caption"><strong data-copy="warden">守门人</strong><span class="hero-sign"><canvas data-hand="fist" width="72" height="72" aria-hidden="true"></canvas><span data-copy="pickFist">握拳</span></span></span>
+            </label>
+            <label class="hero-slot">
+              <input type="radio" name="hero" value="saint">
+              <span class="hero-stage" id="stage-saint" aria-hidden="true"></span>
+              <span class="hero-caption"><strong data-copy="saint">剑圣</strong><span class="hero-sign"><canvas data-hand="sword" width="72" height="72" aria-hidden="true"></canvas><span data-copy="pickSword">并指剑诀</span></span></span>
+            </label>
+            <div class="hero-slot reserved" aria-disabled="true">
+              <span class="hero-stage" aria-hidden="true"><span class="reserve-mark"><canvas data-hand="palm" width="144" height="144"></canvas></span></span>
+              <span class="hero-caption"><strong data-copy="pickReserved">待登场</strong><span class="hero-sign"><canvas data-hand="palm" width="72" height="72" aria-hidden="true"></canvas><span data-copy="pickPalm">五指张开</span></span></span>
+            </div>
+          </div>
         </fieldset>
+        <p class="lead" data-copy="lead">守住封锁线。用拳脚破敌，结印甩出能量。</p>
         <div class="entry-buttons">
           <button class="primary" id="start-keyboard" data-copy="keyboard" disabled>按键出战</button>
           <button id="start-camera" data-copy="camera" disabled>开启体感</button>
+          <button id="cancel-pick" type="button" data-copy="pickStop" hidden>关闭摄像头</button>
         </div>
         <p class="status" id="load-status" role="status">正在装载战场</p>
+        <progress id="hero-hold" max="1" value="0" hidden aria-labelledby="load-status"></progress>
         <button id="retry" data-copy="retry" hidden>重试</button>
       </div>
     </section>

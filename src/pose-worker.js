@@ -33,6 +33,17 @@ self.onmessage=async({data})=>{
     }catch(error){self.postMessage({type:'hands-error',detail:String(error)});}
   }
   if(data.type==='frame'&&model){
+    if(data.heroSelect){
+      let candidates=[];
+      const {width,height}=data.bitmap;
+      try{
+        const result=hands.recognizeForVideo(data.bitmap,data.time);
+        candidates=result.landmarks.map((points,i)=>({points,category:result.gestures[i]?.[0]?.categoryName}));
+      }catch(error){hands=null;self.postMessage({type:'hands-error',detail:String(error)});}
+      finally{data.bitmap.close();}
+      self.postMessage({type:'result',heroSelect:true,candidates,width,height,time:data.time,epoch:data.epoch});
+      return;
+    }
     if(data.draftId!==undefined){
       let gesture=null;
       try{

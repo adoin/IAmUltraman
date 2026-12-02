@@ -30,6 +30,8 @@ try {
   page.on('pageerror',error=>errors.push(String(error)));
   await page.goto(process.env.GAME_URL||'http://127.0.0.1:4173');
   await page.locator('#start-camera').click({timeout:60000});
+  await page.locator('#hero-hold').waitFor({state:'visible',timeout:75000});
+  await page.locator('#start-camera').click();
   await page.locator('#hud').waitFor({state:'visible',timeout:75000});
   await page.locator('#training-skip').click();
   await page.locator('#training-card').waitFor({state:'hidden'});

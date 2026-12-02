@@ -7,6 +7,7 @@ import {DROP_COLORS} from './progression.js';
 import {Warden} from './warden.js';
 import {wardenLaunch,wardenHit} from './warden-effects.js';
 import {SwordArt} from './sword-art.js';
+import {HeroRoster} from './hero-roster.js';
 import {CombatLight} from './combat-light.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
@@ -33,7 +34,7 @@ export class BattleScene {
     this.effects = [];
     this.kickback = 0;
     this.source = null;
-    this.renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});
+    this.renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.13;
     this.scene = new THREE.Scene();
@@ -184,32 +185,7 @@ export class BattleScene {
     this.lightFX=new CombatLight(this,emission);
     this.sword=new SwordArt(this,heroAsset);
     this.warden=new Warden(this,wardenAsset);
-    this.showDemo();
-  }
-
-  selectHero() {
-    if (!this.sword || this.battle.status!=='ready') return;
-    if (this.demo) {
-      this.scene.remove(this.demo.display);
-      this.demo.mixer.stopAllAction();
-      this.demo=null;
-    }
-    this.showDemo();
-  }
-
-  showDemo() {
-    if (this.demo) return;
-    const saint=this.battle.hero==='saint';
-    const model = saint?this.sword.model:this.warden.model;
-    const display = clone(model.scene);
-    display.scale.setScalar(3.6);
-    display.position.set(1.15,saint?.28:0,-4.5);
-    display.rotation.y=saint?0:Math.PI-.32;
-    if (saint) for (const name of ['EyeLightL','EyeLightR']) display.getObjectByName(name).visible=false;
-    const mixer = new THREE.AnimationMixer(display);
-    if(saint)mixer.clipAction(model.animations.find(clip=>clip.name==='float')).play();
-    this.scene.add(display);
-    this.demo = {display,mixer};
+    this.roster=new HeroRoster(wardenAsset,heroAsset);
   }
 
   syncEnemies() {
@@ -223,12 +199,6 @@ export class BattleScene {
         overlay.material.dispose();
       }
       this.actors.delete(id);
-    }
-    if (!this.battle.enemies.length && this.battle.status==='ready') this.showDemo();
-    if (this.battle.enemies.length && this.demo) {
-      this.scene.remove(this.demo.display);
-      this.demo.mixer.stopAllAction();
-      this.demo = null;
     }
     for (const enemy of this.battle.enemies) {
       if (this.actors.has(enemy.id)) continue;
@@ -432,10 +402,10 @@ export class BattleScene {
     const activeDt = this.battle.active ? dt : 0;
     this.clock += this.battle.paused ? 0 : dt;
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
-    if (this.demo) {
-      this.demo.display.rotation.y = (this.battle.hero==='warden'?Math.PI-.32:0)+Math.sin(this.clock*.64)*.17;
-      if (this.battle.hero==='saint') this.demo.display.position.y=.32+Math.sin(this.clock*1.3)*.095;
-      this.demo.mixer.update(dt);
+    if(this.battle.status==='ready'){
+      if(this.roster)this.roster.render(this.renderer,this.canvas,dt,this.clock,this.reducedMotion.matches);
+      else this.renderer.clear();
+      return;
     }
     for (const enemy of this.battle.enemies) this.animateEnemy(enemy,activeDt);
     const advanceEffects = this.battle.paused || this.battle.progression.draft ? 0 : dt;

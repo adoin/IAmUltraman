@@ -10,10 +10,13 @@ export function swordHand(points,width,height) {
   const folded=i=>finger(i)<.81 || dist(p[0],p[i+3])<dist(p[0],p[i+1])*1.05;
   const span=Math.max(1,dist(p[5],p[17]));
   const thumbTucked=dist(p[4],p[9])<span*1.18 || dist(p[4],p[13])<span;
-  const sign=extended(5)&&extended(9)&&folded(13)&&folded(17)&&thumbTucked&&dist(p[8],p[12])<span*.95;
+  const first=extended(5),second=extended(9),ringFolded=folded(13),littleFolded=folded(17);
+  const sign=first&&second&&ringFolded&&littleFolded&&thumbTucked&&dist(p[8],p[12])<span*.95;
+  const fist=span>4 && !first && !second && folded(5)&&folded(9)&&ringFolded&&littleFolded&&thumbTucked;
+  const palm=span>4 && first && second && extended(13)&&extended(17)&&dist(p[4],p[5])>span*.36 && dist(p[4],p[17])>span;
   const dx=(p[8].x+p[12].x-p[5].x-p[9].x)/2;
   const dy=(p[8].y+p[12].y-p[5].y-p[9].y)/2;
-  return {wrist:points[0],sign,vertical:dy/Math.max(1,Math.hypot(dx,dy))};
+  return {wrist:points[0],sign,fist,palm,vertical:dy/Math.max(1,Math.hypot(dx,dy))};
 }
 
 export class SwordGestures {
