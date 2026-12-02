@@ -64,6 +64,10 @@ bpy.ops.object.mode_set(mode='OBJECT')
 groups=[mesh.vertex_groups.new(name=s[0]) for s in specs]
 for vertex in mesh.data.vertices:
     pt=vertex.co
+    # The raised fingertips overlap the head's height band but move with the forearm.
+    if pt.x<-.16 and .805<pt.z<.84 and pt.y<-.105:
+        mesh.vertex_groups['ForeR'].add([vertex.index],1,'REPLACE')
+        continue
     dist=[segment_distance(pt,Vector(h),Vector(t)) for _,h,t,_ in specs]
     if pt.z>.825: dist[1]*=.08
     if pt.z<.39: dist[3]*=.12
