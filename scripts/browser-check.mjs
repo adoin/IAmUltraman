@@ -276,6 +276,24 @@ try {
   assert.equal(await motion.evaluate(()=>window.motionBattle.player.lane),-1);
   await motion.waitForFunction(()=>!window.motionBattle.dodging);
   assert.equal(await motion.evaluate(()=>window.motionBattle.player.lane),-1);
+  const gatherFrame=await motion.evaluate(()=>{
+    const b=window.motionBattle,points=window.motionFixture;
+    b.spawnWave();
+    for(const e of b.enemies){e.hp=0;e.deadAt=-2;}
+    const frost=b.enemies.find(e=>e.kind==='frost-skipper');
+    Object.assign(frost,{hp:200,maxHp:200,deadAt:null,x:b.player.x+.6,distance:2.7,arrivalAt:Infinity});
+    const mid=(points[11].x+points[12].x)*.5;
+    Object.assign(points[15],{x:mid-.025,y:.36,z:-.04});
+    Object.assign(points[16],{x:mid+.025,y:.36,z:-.04});
+    return window.motionFrames;
+  });
+  await motion.waitForFunction(n=>window.motionFrames>=n+4 && !document.querySelector('#seal-progress').hidden &&
+    document.querySelector('#seal-progress').value===1,gatherFrame);
+  await motion.evaluate(()=>{
+    for(const i of [15,16]){window.motionFixture[i].x+=.27;window.motionFixture[i].y+=.05;}
+  });
+  await motion.waitForFunction(()=>window.motionBattle.enemies.find(e=>e.kind==='frost-skipper').hp<200);
+  console.log('PASS offset two-hand camera cast hits the close Frost Skipper');
   assert.deepEqual(errors,[]);
   console.log('PASS camera practice, punch, body lane selection and head dodge returning to the same lane');
   await motion.reload();

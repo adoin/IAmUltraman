@@ -57,9 +57,47 @@ export async function checkWardenImpact(browser,url,artifacts) {
     }
     const stats=await page.evaluate(()=>window.wardenCheck.hits);
     for(const kind of ['chain','burst']) assert.ok(new Set(stats.filter(h=>h.move===kind).map(h=>h.id)).size>=2);
-    await page.mouse.move(8,80);await page.keyboard.press('x');
+    // Empty space is still a miss when using precise aim.
+    await page.locator('#settings-open').click();
+    await page.locator('#lenient').uncheck();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>window.wardenCheck.battle.active);
+    await page.mouse.move(8,80);
+    await page.waitForFunction(()=>!document.querySelector('#reticle').classList.contains('locked'));
+    await page.keyboard.press('x');
     await page.waitForFunction(()=>window.wardenCheck.misses>0);
     assert.equal(await page.evaluate(()=>window.wardenCheck.hits.length),stats.length);
+    await page.locator('#settings-open').click();
+    await page.locator('#lenient').check();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>window.wardenCheck.battle.active);
+    await page.setViewportSize({width:860,height:840});
+    await page.evaluate(()=>{
+      const run=window.wardenCheck,b=run.battle;
+      b.start();b.spawnWave();
+      for(const e of b.enemies){
+        e.hp=0;e.deadAt=-2;e.attack=null;
+      }
+      run.frost=b.enemies.find(e=>e.kind==='frost-skipper');
+      Object.assign(run.frost,{hp:1400,maxHp:1400,deadAt:null,distance:2.7,
+        x:-2.1,arrivalAt:Infinity});
+      run.hits.length=0;run.misses=0;
+    });
+    await page.locator('button[data-lane="-1"]').click();
+    await page.mouse.move(272,355);
+    await page.waitForFunction(()=>document.querySelector('#enemy-name').textContent==='霜瓷斥候');
+    await capture('frost-close-lock');
+    for (const kind of ['punch','kick','pulse','lance','burst','chain']) {
+      await page.mouse.move(272,355);
+      const hp=await page.evaluate(()=>window.wardenCheck.frost.hp);
+      await page.locator('[data-action="'+kind+'"]').first().click();
+      await page.waitForFunction(hp=>window.wardenCheck.frost.hp<hp&&!window.wardenCheck.battle.action,hp);
+    }
+    await page.mouse.move(28,118);
+    await page.keyboard.press('x');
+    await page.waitForFunction(()=>window.wardenCheck.hits.length===7);
+    assert.ok(await page.evaluate(()=>window.wardenCheck.hits.every(h=>h.id===window.wardenCheck.frost.id)&&window.wardenCheck.misses===0));
+    console.log('PASS left lane Frost Skipper with offset aim, six HUD attacks and keyboard melee');
     assert.deepEqual(errors,[]);
     console.log('PASS Warden front/back, six contact effects, area hits, chain jumps and clean misses');
   } finally {await page.close();}

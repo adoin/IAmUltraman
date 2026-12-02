@@ -20,3 +20,26 @@ export function chooseScreenTarget(point,candidates,tolerance) {
   }
   return closest;
 }
+
+// Keep a deliberate screen hit first. When the player uses a separate attack
+// control, the pointer's trip to the HUD should not discard the last valid target.
+export function resolveAttackTarget(point,candidates,tolerance,{forgiving=false,controls=false,preferred=null,reach=Infinity,melee=false,closeReach=0}={}) {
+  const aimed=chooseScreenTarget(point,candidates,tolerance);
+  if (!forgiving) return {match:aimed,automatic:false};
+  const inReach=c=> (melee?c.surfaceRange:c.centerRange)<=reach;
+  if (aimed && inReach(aimed)) return {match:aimed,automatic:false};
+  const reachable=candidates.filter(inReach);
+  const other=aimed && chooseScreenTarget(point,reachable,tolerance);
+  if (other) return {match:other,automatic:false};
+  if (controls && preferred) {
+    const previous=reachable.find(c=>c.enemy===preferred);
+    if (previous) return {match:previous,automatic:true};
+  }
+  let nearest=null;
+  for (const c of reachable) {
+    if (!controls && c.surfaceRange>closeReach) continue;
+    if (!nearest || c.surfaceRange<nearest.surfaceRange ||
+        (c.surfaceRange===nearest.surfaceRange && c.depth<nearest.depth)) nearest=c;
+  }
+  return nearest?{match:nearest,automatic:true}:{match:aimed,automatic:false};
+}

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,CREATURES,MOVES} from './combat.js';
-import {chooseScreenTarget} from './targeting.js';
+import {limitAim,resolveAttackTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
 import {Warden} from './warden.js';
 import {wardenLaunch,wardenHit} from './warden-effects.js';
@@ -291,7 +291,7 @@ export class BattleScene {
     if(age>=.33)actor.reaction=null;
   }
 
-  aimAt(point,tolerance=0) {
+  aimAt(point,tolerance=0,{kind,forgiving=false,controls=false}={}) {
     this.camera.updateMatrixWorld();
     this.hitRay.setFromCamera(this.ndc.set(point.x*2-1,1-point.y*2),this.camera);
     const candidates = [];
@@ -316,14 +316,26 @@ export class BattleScene {
       const contact = this.hitRay.ray.intersectBox(box,v());
       const depth = this.camera.position.distanceTo(contact??center);
       if (CREATURES[enemy.kind].height<1.7 && this.battle.rangeTo(enemy)<4.8) bounds.top -= .10;
-      candidates.push({enemy,bounds,box,center,contact,depth});
+      const near=box.clampPoint(v(this.battle.player.x,center.y,ARENA.eyeOrigin),v());
+      const surfaceRange=Math.hypot(near.x-this.battle.player.x,near.z-ARENA.eyeOrigin);
+      candidates.push({enemy,bounds,box,center,contact,depth,near,surfaceRange,centerRange:this.battle.rangeTo(enemy)});
     }
-    const match = chooseScreenTarget(point,candidates,tolerance);
+    const melee=kind==='punch'||kind==='kick';
+    const reach=MOVES[kind]?.reach??Infinity;
+    const {match,automatic}=resolveAttackTarget(point,candidates,tolerance,{forgiving,controls,preferred:this.lastAimed,
+      reach,melee,closeReach:MOVES.kick.reach});
     if (!match) return {target:null,point,contact:null};
     const assistRay = new THREE.Ray(this.camera.position,match.center.clone().sub(this.camera.position).normalize());
-    const hit = match.contact??assistRay.intersectBox(match.box,v())??match.center;
+    let hit = match.contact??assistRay.intersectBox(match.box,v())??match.center;
+    if (forgiving && melee && match.surfaceRange<=reach &&
+        Math.hypot(hit.x-this.battle.player.x,hit.z-ARENA.eyeOrigin)>reach) hit=match.near;
     const {enemy} = match;
-    return {target:enemy,point,contact:{x:hit.x-enemy.x,y:hit.y,z:hit.z-worldZ(enemy.distance)}};
+    let landing=point;
+    if (automatic || !match.contact || hit===match.near) {
+      const projected=hit.clone().project(this.camera);
+      landing={x:limitAim(.5+projected.x*.5),y:limitAim(.5-projected.y*.5)};
+    }
+    return {target:enemy,point:landing,automatic,contact:{x:hit.x-enemy.x,y:hit.y,z:hit.z-worldZ(enemy.distance)}};
   }
 
   impactPoint(action) {
@@ -342,6 +354,7 @@ export class BattleScene {
       for(const actor of this.actors.values())actor.reaction=null;
       for (const effect of this.effects) effect.age=effect.life;
     }
+    if (type==='wave') this.lastAimed=null;
     if (action && MOVES[action.kind]?.sword) {
       this.sword?.event(event);
       return;
@@ -432,7 +445,7 @@ export class BattleScene {
     }});
   }
 
-  render(dt,tracking,point,tolerance,motionView) {
+  render(dt,tracking,point,tolerance,motionView,targeting={}) {
     const activeDt = this.battle.active ? dt : 0;
     this.clock += this.battle.paused ? 0 : dt;
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
@@ -487,8 +500,10 @@ export class BattleScene {
       this.camera.lookAt(0,1.65,ARENA.eyeOrigin-8.6);
     }
     this.camera.updateMatrixWorld();
-    this.selection = this.battle.status==='playing' ?
-      (this.battle.training ? nearest : this.aimAt(point,tolerance).target) : null;
+    const sight=playing && !this.battle.training ? this.aimAt(point,tolerance,targeting) : null;
+    this.selection=this.battle.training && playing ? nearest : sight?.target??null;
+    this.selectionPoint=sight?.point??point;
+    if (sight?.target && !sight.automatic && !targeting.controls) this.lastAimed=sight.target;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
     this.warden?.update(this.battle,tracking,motionView,activeDt);

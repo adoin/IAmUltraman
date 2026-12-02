@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ARENA,BattleEngine,CREATURES,DODGE,MOVES,WAVES} from '../src/combat.js';
-import {chooseScreenTarget} from '../src/targeting.js';
+import {chooseScreenTarget,resolveAttackTarget} from '../src/targeting.js';
 
 function battleOf() {
   const events = [];
@@ -106,6 +106,24 @@ test('screen bounds distinguish both sides, height, occlusion and assistance',()
   assert.equal(chooseScreenTarget({x:.62,y:.5},[left,right,low],.08),right);
   const close = {...right,depth:3,contact:true};
   assert.equal(chooseScreenTarget({x:.77,y:.5},[{...right,contact:true},close],0),close);
+});
+
+test('close assist, aimed targets and HUD attacks use visible enemies in weapon reach',()=>{
+  const make=(enemy,x,centerRange,surfaceRange)=>({enemy,centerRange,surfaceRange,depth:centerRange+4,
+    bounds:{left:x-.06,right:x+.06,top:.42,bottom:.66},contact:null});
+  const frost=make('frost',.55,3.2,2.6),another=make('other',.76,8,6.8);
+  const empty={x:.31,y:.42},options={forgiving:true,closeReach:4.8,reach:20};
+  const pick=(point,list,opts={})=>resolveAttackTarget(point,list,.012,{...options,...opts}).match;
+  assert.equal(pick(empty,[frost,another]),frost);
+  assert.equal(pick({x:.77,y:.51},[frost,another]),another);
+  assert.equal(pick({x:.77,y:.51},[frost,another],{melee:true,reach:3.9}),frost);
+  assert.equal(pick(empty,[another]),null);
+  assert.equal(pick(empty,[another],{controls:true}),another);
+  assert.equal(pick(empty,[frost,another],{controls:true,preferred:'other'}),another);
+  assert.equal(pick(empty,[frost,another],{controls:true,preferred:'other',melee:true,reach:3.9}),frost);
+  assert.equal(pick(empty,[another],{controls:true,melee:true,reach:3.9}),null);
+  assert.equal(pick(empty,[frost],{forgiving:false,controls:true}),null);
+  assert.equal(pick(empty,[],{controls:true,preferred:'frost'}),null);
 });
 
 test('burst and arc chain hit clustered creatures only; waves spawn several independently tracked enemies',() => {

@@ -50,6 +50,7 @@ let firstFrame;
 let loadPending = null;
 let aim = CENTER_AIM;
 let assistedAim = false;
+let controlAim = null;
 let heldChoice = {index:-1,progress:0};
 let pickupNotice = null;
 let training = null;
@@ -59,8 +60,13 @@ const TRAINING_PREFIX = 'rift-training-v1-';
 
 function aimTolerance() { return assistedAim ? (recognizer.mode==='forgiving'?.13:.08) : .012; }
 
-function actAt(kind,side,prepared=false,point=aim) {
+function targeting(kind,controls) {
+  return {kind,controls,forgiving:battle.hero==='warden' && recognizer.mode==='forgiving'};
+}
+
+function actAt(kind,side,prepared=false,controls=false) {
   if (!battle.active || !scene) return false;
+  controlAim=controls?kind:null;
   if (kind==='rain' && battle.intent===0) {
     transient={key:'needIntent',until:battle.time+1};
     return false;
@@ -73,7 +79,8 @@ function actAt(kind,side,prepared=false,point=aim) {
     }
     return battle.act(kind,side,prepared,{target:battle.target,point:CENTER_AIM});
   }
-  return battle.act(kind,side,prepared,scene.aimAt(point,aimTolerance()));
+  const sight=scene.aimAt(aim,aimTolerance(),targeting(kind,controls));
+  return battle.act(kind,side,prepared,sight);
 }
 
 export const battle = new BattleEngine(event => {
@@ -241,8 +248,9 @@ function updateHUD() {
   $('enemy-hp').value = target ? target.hp/target.maxHp*100 : 0;
   setText($('remaining'),training?'':`${t('remaining')} ${alive}`);
   const reticle = $('reticle');
-  reticle.style.left = aim.x*100+'%';
-  reticle.style.top = aim.y*100+'%';
+  const sight=scene?.selectionPoint??aim;
+  reticle.style.left = sight.x*100+'%';
+  reticle.style.top = sight.y*100+'%';
   reticle.classList.toggle('locked',!!target);
   $('threat').hidden = !enemyAttacker;
   if (enemyAttacker) {
@@ -441,6 +449,7 @@ function stopMedia(message) {
 function enterBattle({forceTraining=false,skipTraining=false}={}) {
   started = true;
   aim = CENTER_AIM;
+  controlAim=null;
   assistedAim = false;
   manualPause = false;
   trackingAt = performance.now();
@@ -632,6 +641,7 @@ for (const button of upgradeButtons) {
 }
 function pointerAim(event) {
   if (!battle.active || training) return;
+  controlAim=null;
   const bounds = $('game').getBoundingClientRect();
   aim = {x:limitAim((event.clientX-bounds.left)/bounds.width),y:limitAim((event.clientY-bounds.top)/bounds.height)};
   assistedAim = false;
@@ -643,7 +653,12 @@ $('game').addEventListener('click',event => {
   if (actAt('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
 });
 for (const button of moveButtons) {
-  button.addEventListener('click',() => actAt(button.dataset.action,button.dataset.side));
+  const kind=button.dataset.action;
+  for (const type of ['pointerenter','focus']) button.addEventListener(type,()=>{controlAim=kind;});
+  for (const type of ['pointerleave','blur']) button.addEventListener(type,()=>{
+    if(controlAim===kind) controlAim=null;
+  });
+  button.addEventListener('click',() => actAt(kind,button.dataset.side,false,true));
 }
 for (const button of laneButtons) {
   button.addEventListener('click',()=>battle.setLane(Number(button.dataset.lane)));
@@ -736,6 +751,7 @@ function frame(now) {
     setDefense();
   }
   if (!training && battle.active && aimKeys.some(key=>keys.has(key))) {
+    controlAim=null;
     const dx = Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'));
     const dy = Number(keys.has('ArrowDown'))-Number(keys.has('ArrowUp'));
     aim = {x:limitAim(aim.x+dx*dt*.76),y:limitAim(aim.y+dy*dt*.76)};
@@ -744,7 +760,7 @@ function frame(now) {
   battle.update(battle.progression.draft?elapsed:dt);
   advanceTraining(dt);
   sendVideoFrame(now);
-  scene?.render(dt,tracking,aim,aimTolerance(),mode!=='keyboard');
+  scene?.render(dt,tracking,aim,aimTolerance(),mode!=='keyboard',targeting(controlAim,!!controlAim));
   updateHUD();
   requestAnimationFrame(frame);
 }

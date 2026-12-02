@@ -59,7 +59,7 @@ export const messages = {
   moveLeft:['左路','Left lane','左レーン'], moveMiddle:['中路','Center','中央'], moveRight:['右路','Right lane','右レーン'],
   dodgeLeft:['左闪','Dodge left','左回避'], dodgeRight:['右闪','Dodge right','右回避'],
   moveHelp:['用 A、S、D 或屏幕按钮选左、中、右路。体感时，身体在画面中的横向位置决定路线。','Use A, S, D or the on-screen buttons to pick a lane. In motion mode, your body position across the frame sets the lane.','A・S・D や画面のボタンでレーンを選ぶ。モーションでは画面上の身体の横位置でレーンが決まる。'],
-  aimHelp:['用鼠标、方向键或点按战场移动准星。体感时，拳脚的伸出位置和甩手方向决定落点。','Move the reticle with the mouse, arrow keys, or a tap on the arena. In motion mode, punch, kick, or flick toward the creature you want to hit.','マウス、矢印キー、または戦場のタップで照準を移動する。モーションでは、拳や足の伸びる先と手を振る向きで狙う。'],
+  aimHelp:['用鼠标、方向键、点按战场或出招方向瞄准。守门人在宽松模式下会锁定贴身敌人。点招式按钮时，优先攻击瞄过的目标，否则选择射程内的敌人。','Aim with the mouse, arrow keys, a tap, or the direction of your strike. In forgiving mode the Warden locks onto nearby foes. Attack buttons favor your aimed target, then an enemy in reach.','マウス、矢印キー、タップ、または技を出す向きで狙う。門衛はゆるい判定で近くの敵を捕捉する。技ボタンは狙った敵を優先し、それ以外は射程内の敵を選ぶ。'],
   meleeHelp:['入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。','Bend an elbow and push lightly. Lift a knee and extend the foot a little to kick. Either side works.','肘を軽く曲げてから少し前へ。膝を上げ、足を少し伸ばすと蹴りになる。左右とも使用可能。'],
   defenseHelp:['双拳分开抬到肩高可护盾。身体稳住，头轻摆可短暂闪避，再回到原路线。震荡需要格挡。','Raise your fists apart to shield. Keep your body in its lane and sway your head briefly to dodge. Block shockwaves.','両拳を離して肩の高さに上げると防御。身体のレーンを保ち、頭を軽く横に動かすと回避。衝撃波は防御する。'],
   pulseHelp:['双手在胸前靠近，向前或斜侧方轻甩。两只手可以一起甩出。','Gather at your chest, then flick one or both hands forward or diagonally.','胸の前で両手を寄せ、前か斜めに軽く振り出す。両手一緒でもよい。'],
