@@ -37,6 +37,17 @@ export async function checkSwordHero(browser,url,artifactDir) {
           const v=root.children[0].geometry.getAttribute('position');
           const start=anchor.clone().fromBufferAttribute(v,0).lerp(anchor.clone().fromBufferAttribute(v,1),.5);
           window.saintLaunches.push({kind,side,error:anchor.distanceTo(start)});
+          if(window.captureBlade){
+            window.captureBlade=false;
+            let captured=false;
+            animate(root,life,(ratio,dt)=>{
+              update(ratio,dt);
+              if(!captured && ratio>=.25){
+                captured=true;battle.paused=true;window.bladeCaptured=true;
+              }
+            });
+            return;
+          }
         }
         animate(root,life,update);
       };
@@ -52,12 +63,11 @@ export async function checkSwordHero(browser,url,artifactDir) {
     await page.keyboard.press('2');
     await page.waitForFunction(()=>window.saintBattle.intent===2&&!window.saintBattle.action);
     for(const [i,key] of ['z','x','c','v'].entries()){
+      const capture=!!artifactDir && (i===0 || i===3);
+      if(capture)await page.evaluate(()=>{window.bladeCaptured=false;window.captureBlade=true;});
       await page.keyboard.press(key);
-      if(i===0 || i===3){
-        await page.waitForFunction(()=>{const b=window.saintBattle;
-          if(b.action && b.action.released && !b.action.hit && b.action.age>(b.action.kind==='heelBlade'?.24:.16)){b.paused=true;return true;}
-          return false;
-        });
+      if(capture){
+        await page.waitForFunction(()=>window.bladeCaptured);
         await shot(i===0?'saint-fist-blade':'saint-heel-blade');
         await page.evaluate(()=>{window.saintBattle.paused=false;});
       }
