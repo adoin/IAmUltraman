@@ -26,7 +26,12 @@ export const MOVES = {
   lance:{damage:76,impact:.49,release:.12,end:.67,cooldown:4.9,reach:27,color:0x99b8ff},
   burst:{damage:50,impact:.62,release:.13,end:.8,cooldown:6,reach:22,radius:3.8,color:0xffa86a},
   chain:{damage:38,impact:.49,release:.13,end:.67,cooldown:4.4,reach:24,radius:5.2,color:0xe3a1ff},
+  sweep:{sword:true,damage:38,impact:.18,end:.45,cooldown:.78,reach:Infinity,stagger:.48,color:0xb5f5ef},
+  cleave:{sword:true,damage:58,impact:.28,end:.58,cooldown:1.65,reach:Infinity,radius:3,stagger:1.45,color:0xd9faff},
+  counter:{sword:true,damage:0,impact:0,end:.28,cooldown:2.3,reach:Infinity,color:0xa9eee2},
+  rain:{sword:true,damage:7,impact:.3,end:.85,cooldown:5,reach:Infinity,stagger:.20,color:0xffdb80},
 };
+export const SWORD_MOVES = ['sweep','cleave','counter','rain'];
 
 export const ATTACKS = {
   lunge:{windup:.48,travel:.28,damage:12,dodge:true},
@@ -51,6 +56,7 @@ export class BattleEngine {
     this.random = random;
     this.difficulty = 'forgiving';
     this.practice = false;
+    this.hero = 'warden';
     this.reset();
   }
 
@@ -71,6 +77,8 @@ export class BattleEngine {
     this.guardQueued = false;
     this.guardReadyAt = 0;
     this.action = null;
+    this.intent = 0;
+    this.counterUntil = 0;
     this.enemies = [];
     this.cooldowns = {};
     this.breakUntil = null;
@@ -99,6 +107,7 @@ export class BattleEngine {
     this.dodgeReadyAt = this.time;
     this.energy = this.progression.maxShield;
     this.progression.mana = this.progression.maxMana;
+    this.counterUntil = 0;
   }
 
   spawnWave() {
@@ -192,8 +201,11 @@ export class BattleEngine {
 
   act(kind,side = 'right',prepared = false,{target=this.target,point=null,contact=null} = {}) {
     const move = MOVES[kind];
-    if (!this.active || !move || this.action || this.cooldown(kind) ||
+    if (!this.active || !move || Boolean(move.sword)!==(this.hero==='saint') ||
+        (this.action && kind!=='counter') || this.cooldown(kind) ||
         !this.enemies.some(enemy => enemy.hp>0)) return false;
+    if (kind==='rain' && this.intent<1) return false;
+    if (move.sword && !target) target=this.target;
     if (target && (!this.enemies.includes(target) || target.hp<=0)) return false;
     const cost = MANA_COST[kind]??0;
     if (cost>this.progression.mana) {
@@ -202,17 +214,31 @@ export class BattleEngine {
     }
     this.progression.mana -= cost;
     this.dropGuard();
-    const windup = move.cooldown && !prepared ? .24 : 0;
+    const windup = move.cooldown && !move.sword && !prepared ? .24 : 0;
     this.cooldowns[kind] = this.time+(move.cooldown??0)/(1+this.progression.ranks.tempo*.12);
     const impact = prepared && melee(kind) ? .035 : move.impact;
-    this.action = {kind,side,target,point,contact,prepared,impact,age:0,windup,hit:false,released:false};
-    this.onEvent({type:'action',action:this.action});
+    const action = {kind,side,target,point,contact,prepared,impact,age:0,windup,hit:false,released:false};
+    if (kind==='counter') {
+      this.counterUntil=this.time+1;
+      action.hit=true;
+    }
+    if (kind==='rain') {
+      action.blades=this.intent*10;
+      action.fallen=0;action.sent=0;action.volley=[];
+      this.intent=0;
+    }
+    if (!this.action || kind!=='counter') this.action=action;
+    this.onEvent({type:'action',action});
     return true;
   }
 
   hit(action) {
     const {kind,target,contact} = action;
     const move = MOVES[kind];
+    if (kind==='sweep') {
+      for (const enemy of this.enemies) if (enemy.hp>0) this.strike(action,enemy,move.damage);
+      return;
+    }
     if (!target || target.hp <= 0 || !this.enemies.includes(target)) {
       this.onEvent({type:'miss',action});
       return;
@@ -222,40 +248,49 @@ export class BattleEngine {
       this.onEvent({type:'miss',action});
       return;
     }
-    if (this.training) {
-      this.onEvent({type:'hit',action,enemy:target,damage:move.damage,critical:false});
-      return;
-    }
-
     for (const enemy of this.enemies) {
       if (enemy.hp <= 0) continue;
       const primary = enemy === target;
       if (!primary && (!move.radius || this.rangeTo(enemy) > move.reach ||
         Math.hypot(enemy.x-target.x,enemy.distance-target.distance) > move.radius)) continue;
-      const ranks = this.progression.ranks;
-      const critical = ranks.precision>0 && this.random()<this.progression.critChance;
-      const damage = Math.round(move.damage*(primary?1:.65)*(1+ranks.force*.12)*
-        (critical?1.7+ranks.precision*.08:1));
-      enemy.hp = Math.max(0,enemy.hp-damage);
-      if (ranks.ember && enemy.hp) {
-        enemy.burn = {until:this.time+3,at:enemy.burn?.at??this.time+.5,damage:ranks.ember*2};
-      }
-      enemy.staggerUntil = this.time + (move.stagger ?? .4);
-      if (kind === 'kick') {
-        const length = this.rangeTo(enemy) || 1;
-        enemy.x = clamp(enemy.x+(enemy.x-this.player.x)/length*1.15,-ARENA.halfWidth,ARENA.halfWidth);
-        enemy.distance += enemy.distance/length*1.15;
-      }
-      const smallInterrupt = CREATURES[enemy.kind].height<1.7 && damage>=22;
-      if (enemy.attack?.phase==='windup' && (smallInterrupt || kind==='kick' || kind==='lance' || !enemy.hp)) {
-        enemy.attack = null;
-        enemy.readyAt = this.time + .75;
-        this.onEvent({type:'interrupt',enemy});
-      }
-      this.stats.hits++;
-      this.onEvent({type:'hit',action,enemy,damage,critical});
-      if (!enemy.hp) this.kill(enemy);
+      this.strike(action,enemy,move.damage*(primary?1:.65));
     }
+  }
+
+  strike(action,enemy,baseDamage) {
+    const {kind}=action;
+    const move=MOVES[kind];
+    const impactAt={x:enemy.x,distance:enemy.distance};
+    if (this.hero==='saint') this.intent=Math.min(10,this.intent+1);
+    if (this.training) {
+      this.onEvent({type:'hit',action,enemy,damage:baseDamage,critical:false});
+      return;
+    }
+    const ranks = this.progression.ranks;
+    const critical = ranks.precision>0 && this.random()<this.progression.critChance;
+    const damage = Math.round(baseDamage*(1+ranks.force*.12)*
+      (critical?1.7+ranks.precision*.08:1));
+    enemy.hp = Math.max(0,enemy.hp-damage);
+    if (ranks.ember && enemy.hp) {
+      enemy.burn = {until:this.time+3,at:enemy.burn?.at??this.time+.5,damage:ranks.ember*2};
+    }
+    enemy.staggerUntil = Math.max(enemy.staggerUntil,this.time + (move.stagger ?? .4));
+    if (kind === 'kick' || kind==='sweep') {
+      const length = this.rangeTo(enemy) || 1;
+      const push=kind==='sweep'?2.8:1.15;
+      enemy.x = clamp(enemy.x+(enemy.x-this.player.x)/length*push,-ARENA.halfWidth,ARENA.halfWidth);
+      enemy.distance += enemy.distance/length*push;
+    }
+    const smallInterrupt = CREATURES[enemy.kind].height<1.7 && damage>=22;
+    if (enemy.attack && (kind==='cleave' || enemy.attack.phase==='windup' &&
+        (smallInterrupt || kind==='kick' || kind==='sweep' || kind==='lance' || !enemy.hp))) {
+      enemy.attack = null;
+      enemy.readyAt = this.time + .75;
+      this.onEvent({type:'interrupt',enemy});
+    }
+    this.stats.hits++;
+    this.onEvent({type:'hit',action,enemy,damage,critical,impactAt});
+    if (!enemy.hp) this.kill(enemy);
   }
 
   kill(enemy) {
@@ -300,11 +335,27 @@ export class BattleEngine {
         action.released = true;
         this.onEvent({type:'launch',action});
       }
-      if (!action.hit && action.age >= action.windup+action.impact) {
+      if (action.kind==='rain') {
+        const weakest=()=>this.enemies.reduce((best,e)=>e.hp>0 && (!best || e.hp<best.hp)?e:best,null);
+        const send=Math.min(action.blades,Math.max(0,1+Math.floor((action.age-.09)/.024)));
+        while (action.sent<send) {
+          const blade={target:weakest()??action.target,index:action.sent++};
+          action.volley.push(blade);
+          this.onEvent({type:'blade-fall',action,blade});
+        }
+        const due=Math.min(action.blades,Math.max(0,1+Math.floor((action.age-.34)/.024)));
+        while (action.fallen<due) {
+          const target=weakest();
+          const blade=action.volley[action.fallen++];
+          if (target) action.target=target;
+          blade.target=action.target;
+          if (target) this.strike(action,target,move.damage);
+        }
+      } else if (!action.hit && action.age >= action.windup+action.impact) {
         action.hit = true;
         this.hit(action);
       }
-      if (action.age >= action.windup+move.end) {
+      if (action.age >= action.windup+move.end+(action.blades??0)*.024) {
         this.action = null;
         if (this.guardQueued && this.guardHeld && this.energy >= 16 && this.time >= this.guardReadyAt) this.guard = true;
         this.guardQueued = false;
@@ -327,7 +378,7 @@ export class BattleEngine {
 
     if (this.breakUntil !== null) {
       if (this.time >= this.breakUntil) this.spawnWave();
-    } else if (!this.target) {
+    } else if (!this.target && this.action?.kind!=='rain') {
       const recoveryFloor = this.difficulty==='forgiving' ? ({1:80,2:60}[this.wave]??0) : 0;
       this.hp = Math.max(recoveryFloor,Math.min(100,this.hp+14));
       this.energy = Math.min(progress.maxShield,this.energy+32);
@@ -337,6 +388,7 @@ export class BattleEngine {
   }
 
   updateEnemy(enemy,dt,formation) {
+    if (enemy.hp<=0) return;
     const type = CREATURES[enemy.kind];
     const attack = enemy.attack;
     if (attack) {
@@ -382,7 +434,11 @@ export class BattleEngine {
     const spec = ATTACKS[attack.kind];
     const pacing = this.earlyPacing;
     let outcome = 'damage';
-    if (spec.dodge && this.dodging) {
+    if (this.hero==='saint' && this.time<this.counterUntil) {
+      outcome='reflected';
+      this.stats.blocked++;
+      this.strike({kind:'counter',target:enemy},enemy,spec.damage);
+    } else if (spec.dodge && this.dodging) {
       this.stats.dodged++;
       outcome = 'dodge';
     } else if (spec.dodge && attack.lane!==undefined && this.player.lane!==attack.lane) {

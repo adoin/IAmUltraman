@@ -1,4 +1,6 @@
 const toneByEvent = {
+  sweep:[680,95,.28,'sawtooth'],cleave:[240,38,.32,'triangle'],
+  counter:[740,1180,.22,'sine'],reflected:[1200,380,.23,'triangle'],rain:[395,1370,.65,'triangle'],
   punch:[115,55,.12,'triangle'], kick:[93,40,.19,'square'],
   seal:[275,620,.20,'sine'], launch:[500,114,.32,'sawtooth'],
   hit:[155,48,.17,'triangle'], kill:[168,67,.28,'triangle'],

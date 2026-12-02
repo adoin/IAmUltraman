@@ -4,6 +4,7 @@ import {clone} from 'three/addons/utils/SkeletonUtils.js';
 import {ARENA,CREATURES,MOVES,isMelee} from './combat.js';
 import {chooseScreenTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
+import {SwordArt} from './sword-art.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const random = i => ((Math.sin(i*78.233)*43758.5453)%1+1)%1;
@@ -219,22 +220,37 @@ export class BattleScene {
 
   async loadAssets() {
     const loader = new GLTFLoader();
-    await Promise.all(Object.keys(CREATURES).map(async kind => {
+    const heroes=Promise.all(['sword-saint','sword-hand'].map(kind=>
+      loader.loadAsync(new URL('../public/models/heroes/'+kind+'.glb',import.meta.url).href)));
+    const [heroAssets]=await Promise.all([heroes,Promise.all(Object.keys(CREATURES).map(async kind => {
       const asset = await loader.loadAsync(modelURL(kind));
       asset.hitBounds = new THREE.Box3().setFromObject(asset.scene);
       this.models.set(kind,asset);
-    }));
+    }))]);
+    this.sword=new SwordArt(this,...heroAssets);
+    this.showDemo();
+  }
+
+  selectHero() {
+    if (!this.sword || this.battle.status!=='ready') return;
+    if (this.demo) {
+      this.scene.remove(this.demo.display);
+      this.demo.mixer.stopAllAction();
+      this.demo=null;
+    }
     this.showDemo();
   }
 
   showDemo() {
     if (this.demo) return;
-    const model = this.models.get('cinder-walker');
+    const saint=this.battle.hero==='saint';
+    const model = saint?this.sword.model:this.models.get('cinder-walker');
     const display = clone(model.scene);
     display.scale.setScalar(3.6);
-    display.position.set(0,0,-6.7);
+    display.position.set(saint?1.15:0,saint?.28:0,saint?-4.5:-6.7);
+    if (saint) for (const name of ['EyeLightL','EyeLightR']) display.getObjectByName(name).visible=false;
     const mixer = new THREE.AnimationMixer(display);
-    mixer.clipAction(model.animations.find(clip => clip.name==='idle')).play();
+    mixer.clipAction(model.animations.find(clip => clip.name===(saint?'float':'idle'))).play();
     this.scene.add(display);
     this.demo = {display,mixer};
   }
@@ -360,6 +376,14 @@ export class BattleScene {
 
   event(event) {
     const {action,enemy,attack,type,item} = event;
+    if (type==='wave' && event.wave===1) {
+      this.sword?.reset();
+      for (const effect of this.effects) effect.age=effect.life;
+    }
+    if (action && MOVES[action.kind]?.sword) {
+      this.sword?.event(event);
+      return;
+    }
     if (type==='drop') {
       this.dropEffect(item);
     } else if (type==='burn') {
@@ -465,6 +489,7 @@ export class BattleScene {
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
     if (this.demo) {
       this.demo.display.rotation.y = Math.sin(this.clock*.64)*.17;
+      if (this.battle.hero==='saint') this.demo.display.position.y=.32+Math.sin(this.clock*1.3)*.095;
       this.demo.mixer.update(dt);
     }
     for (const enemy of this.battle.enemies) this.animateEnemy(enemy,activeDt);
@@ -480,6 +505,8 @@ export class BattleScene {
       const resources = new Set();
       effect.root.traverse(node => {
         if (node.isMesh) { resources.add(node.geometry); resources.add(node.material); }
+        if (node.isSprite) resources.add(node.material);
+        if (node.isInstancedMesh) node.dispose();
       });
       resources.forEach(resource => resource.dispose());
     }
@@ -507,13 +534,17 @@ export class BattleScene {
       (this.battle.training ? nearest : this.aimAt(point,tolerance).target) : null;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
-    if (motionView && (!this.battle.action || this.battle.action.prepared)) this.animateTrackedViewmodel(tracking,dt);
+    if (this.battle.hero==='saint') {
+      for (const part of [...this.gloves,...this.boots,this.seal,this.shield]) part.visible=false;
+    } else if (motionView && (!this.battle.action || this.battle.action.prepared)) this.animateTrackedViewmodel(tracking,dt);
     else this.animateViewmodel(tracking);
+    this.sword?.update(activeDt,tracking,motionView);
     this.renderer.autoClear = true;
     this.renderer.render(this.scene,this.camera);
     this.renderer.autoClear = false;
     this.renderer.clearDepth();
     this.renderer.render(this.view,this.viewCamera);
+    this.sword?.drawPortrait();
   }
 
   animateTrackedViewmodel(tracking,dt) {

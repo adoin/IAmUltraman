@@ -1,4 +1,5 @@
 import {PoseHold} from './pose-hold.js';
+import {SwordGestures} from './sword-gestures.js';
 
 const LIMBS = [
   {side:'left',arm:[11,13,15],leg:[23,25,27]},
@@ -32,6 +33,7 @@ function angle(a,b,c) {
 export class GestureRecognizer {
   constructor() {
     this.mode = 'forgiving';
+    this.swordGestures = new SwordGestures();
     this.reset();
   }
 
@@ -43,15 +45,18 @@ export class GestureRecognizer {
     this.headScreen = null;
     this.headArmed = true;
     this.lastTime = null;
+    this.lastWrists = -Infinity;
+    this.swordGestures.reset();
     this.motion = new Map();
     this.sealHold = new PoseHold();
     this.guardHold = new PoseHold();
     this.seal = null;
+    this.sealOrigin = null;
     this.armed = null;
     this.neutralUntil = 0;
   }
 
-  update(landmarks,time,width=640,height=480) {
+  update(landmarks,time,width=640,height=480,swordHands=null,allowRain=true) {
     const out = {action:null,side:null,aim:null,guard:false,lane:null,dodge:0,head:false,
       seal:null,charge:0,armed:false,tracking:false,legs:false,limbs:null};
     if (!landmarks || (this.lastTime !== null && (time < this.lastTime || time-this.lastTime > 520))) this.reset();
@@ -91,16 +96,32 @@ export class GestureRecognizer {
     out.head = !!nose && nose.y<=-.16 && nose.y>=-1.9 && Math.abs(nose.x)<=1.15;
     if (out.head) out.dodge = this.updateHead(nose,noseScreen,easy);
     const arms = LIMBS.map(({arm}) => arm.map(index => points[index]));
-    const bothArms = arms.every(limb => limb.every(Boolean));
-    if (bothArms) this.checkHands(arms,time,easy,out);
-    else {
+    const wrists=arms.map(arm=>arm[2]);
+    if (swordHands!==null) {
+      const sword=this.swordGestures.update(wrists,LIMBS.map(l=>landmarks[l.arm[2]]),swordHands,time,easy,allowRain);
+      out.swordReady=sword.ready;
+      if (sword.action) {
+        out.action=sword.action;out.side=LIMBS[sword.sideIndex].side;
+        out.aim=landing('cast',wrists[sword.sideIndex],{x:0,y:0});
+      }
+    } else if (wrists.every(Boolean)) {
+      this.lastWrists=time;
+      this.checkHands(arms,time,easy,out);
+    } else if (easy && time-this.lastWrists<=250) {
+      if (this.armed && wrists.some(Boolean)) {
+        this.releaseSeal(wrists[0]??this.armed.left,wrists[1]??this.armed.right,time,easy,out);
+      } else {
+        this.sealHold.update(false,time);
+        out.seal=this.seal;out.armed=!!this.armed;out.charge=this.armed?1:0;
+      }
+    } else {
       this.sealHold.reset();
       this.guardHold.reset();
-      this.seal = this.armed = null;
+      this.seal = this.armed = this.sealOrigin = null;
     }
     if (out.guard || out.action) {
       this.motion.clear();
-    } else {
+    } else if (swordHands===null) {
       for (const {side,arm,leg} of LIMBS) {
         if (!this.armed && !out.seal) this.checkLimb('punch',side,arm.map(index => points[index]),time,easy,out);
         if (hips && !out.action) this.checkLimb('kick',side,leg.map(index => points[index]),time,easy,out);
@@ -145,7 +166,7 @@ export class GestureRecognizer {
     const gap = distance(lw,rw);
     const y = (lw.y+rw.y)/2;
     const z = (lw.z+rw.z)/2;
-    const bends = [angle(ls,le,lw),angle(rs,re,rw)];
+    const bends = [le?angle(ls,le,lw):180,re?angle(rs,re,rw):180];
     const guard = gap >= .68 && gap <= 1.72 && [lw,rw].every(wrist => wrist.y < .11 && wrist.y > -1.05) &&
       bends.every(bend => bend < 143) && (lw.x-rw.x)*(ls.x-rs.x) > 0;
     if (!this.armed && this.guardHold.update(guard,time) >= 115 && guard) {
@@ -159,46 +180,63 @@ export class GestureRecognizer {
       this.armed = null;
       this.neutralUntil = time+180;
     }
+    // A child can gather and throw in one continuous motion between sampled frames.
+    const origin=this.sealOrigin;
+    if (easy && !this.armed && origin && this.sealHold.recent(time) && time-origin.at>=60 &&
+        time-origin.at<480 && (Math.max(distance(lw,origin.left),distance(rw,origin.right))>.42 ||
+          Math.max(origin.left.z-lw.z,origin.right.z-rw.z)>.25)) {
+      this.armed=origin;
+    }
     if (this.armed) {
-      const armed = this.armed;
-      out.seal = armed.kind;
-      out.charge = 1;
-      out.armed = true;
-      const releaseX = [Math.abs(lw.x-armed.left.x),Math.abs(rw.x-armed.right.x)];
-      const releaseZ = [armed.left.z-lw.z,armed.right.z-rw.z];
-      const threshold = easy ? .20 : .29;
-      const sideIndex = releaseZ[0]+releaseX[0] > releaseZ[1]+releaseX[1] ? 0 : 1;
-      const thrown = releaseZ.some(delta => delta >= threshold) ||
-        (gap > armed.gap+(easy?.34:.45) && releaseX.some(delta => delta > .23));
-      if (thrown && time-armed.at >= 45) {
-        out.action = armed.kind;
-        out.side = LIMBS[sideIndex].side;
-        const wrist = sideIndex===0 ? lw : rw;
-        const initial = sideIndex===0 ? armed.left : armed.right;
-        out.aim = landing('cast',wrist,{x:initial.x*.65,y:initial.y});
-        this.armed = null;
-        this.neutralUntil = time+330;
-        this.sealHold.reset();
-      }
+      this.releaseSeal(lw,rw,time,easy,out);
       return;
     }
 
     const stacked = Math.abs(lw.x-rw.x) < .35 && Math.abs(lw.y-rw.y) > .39 &&
       Math.abs(lw.y-rw.y) < .84 && y > -.26 && y < .69;
-    const canSeal = time >= this.neutralUntil && z > -.92 && Math.abs((lw.x+rw.x)/2) < .55 &&
-      (stacked || (gap < (easy?.55:.43) && Math.abs(lw.y-rw.y) < .35));
-    const kind = canSeal && y > -1.5 && y < 1.48 ? (stacked ? 'chain' : y < -.22 ? 'lance' : y > .76 ? 'burst' : 'pulse') : null;
+    const canSeal = time >= this.neutralUntil && z > (easy?-1.55:-.92) && Math.abs((lw.x+rw.x)/2) < (easy?.85:.55) &&
+      (stacked || (gap < (easy?.83:.43) && Math.abs(lw.y-rw.y) < (easy?.52:.35)));
+    let kind = canSeal && y > -1.5 && y < 1.48 ? (stacked ? 'chain' : y < -.22 ? 'lance' : y > .76 ? 'burst' : 'pulse') : null;
+    if (easy && this.seal==='pulse' && canSeal && !stacked && y>-.32 && y<.86) kind='pulse';
+    if (!kind && easy && this.sealHold.recent(time)) { this.sealHold.update(false,time); return; }
     if (kind !== this.seal) {
       this.seal = kind;
+      this.sealOrigin=kind?{kind,at:time,left:{...lw},right:{...rw},gap}:null;
       this.sealHold.reset();
       if (kind) this.motion.clear();
     }
     if (!kind) return;
     out.seal = kind;
-    out.charge = Math.min(1,this.sealHold.update(true,time)/(easy?185:290));
+    out.charge = Math.min(1,this.sealHold.update(true,time)/(easy?115:290));
     if (out.charge < 1) return;
     this.armed = {kind,at:time,left:{...lw},right:{...rw},gap};
     out.armed = true;
+  }
+
+  releaseSeal(lw,rw,time,easy,out) {
+    const armed = this.armed;
+    const gap=distance(lw,rw);
+    out.seal = armed.kind;
+    out.charge = 1;
+    out.armed = true;
+    const releaseX = [Math.abs(lw.x-armed.left.x),Math.abs(rw.x-armed.right.x)];
+    const releaseZ = [armed.left.z-lw.z,armed.right.z-rw.z];
+    const travel=[distance(lw,armed.left),distance(rw,armed.right)];
+    const threshold = easy ? .12 : .29;
+    const sideIndex = releaseZ[0]+travel[0] > releaseZ[1]+travel[1] ? 0 : 1;
+    const thrown = releaseZ.some(delta => delta >= threshold) ||
+      (easy && travel.some(delta=>delta>=.26)) ||
+      (gap > armed.gap+(easy?.34:.45) && releaseX.some(delta => delta > .23));
+    if (thrown && time-armed.at >= 45) {
+      out.action = armed.kind;
+      out.side = LIMBS[sideIndex].side;
+      const wrist = sideIndex===0 ? lw : rw;
+      const initial = sideIndex===0 ? armed.left : armed.right;
+      out.aim = landing('cast',wrist,{x:initial.x*.65,y:initial.y});
+      this.armed = this.sealOrigin = this.seal = null;
+      this.neutralUntil = time+330;
+      this.sealHold.reset();
+    }
   }
 
   checkLimb(kind,side,[origin,joint,end],time,easy,out) {

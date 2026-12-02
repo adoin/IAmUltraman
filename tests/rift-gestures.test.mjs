@@ -76,6 +76,21 @@ test('a held ready pose stays available when the player takes time to copy it',(
   assert.equal(detector.update(body,1860).action,'punch');
 });
 
+test('a chest seal survives elbow occlusion and a child can throw both hands together diagonally',()=>{
+  const detector=new GestureRecognizer(),body=neutral();
+  body[15]=point(.47,.36,-.04);body[16]=point(.53,.36,-.04);
+  detector.update(body,100);
+  body[13].visibility=.02;
+  assert.equal(detector.update(body,235).armed,true);
+  body[16].visibility=.02;
+  body[15]=point(.58,.47,-.04);
+  assert.equal(detector.update(body,320).action,'pulse');
+  detector.reset();body[13].visibility=.9;
+  body[15]=point(.47,.36,-.04);body[16]=point(.53,.36,-.04);detector.update(body,100);
+  body[15]=point(.58,.47,-.04);body[16]=point(.64,.47,-.04);
+  assert.equal(detector.update(body,195).action,'pulse');
+});
+
 test('partial frames restrict only the unavailable limbs and losing the subject cancels primed seals',() => {
   const gestures = new GestureRecognizer();
   const body=neutral();

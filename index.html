@@ -30,6 +30,10 @@
         <p class="kicker" data-copy="location">北闸 · 封锁区</p>
         <h1 id="welcome-title" data-copy="title">裂域回响</h1>
         <p class="lead" data-copy="lead">守住封锁线。用拳脚破敌，结印甩出能量。</p>
+        <fieldset class="hero-select"><legend data-copy="hero">英雄</legend>
+          <label><input type="radio" name="hero" value="warden" checked><span data-copy="warden">守门人</span></label>
+          <label><input type="radio" name="hero" value="saint"><span data-copy="saint">剑圣</span></label>
+        </fieldset>
         <div class="entry-buttons">
           <button class="primary" id="start-keyboard" data-copy="keyboard" disabled>按键出战</button>
           <button id="start-camera" data-copy="camera" disabled>开启体感</button>
@@ -49,6 +53,7 @@
         <meter id="mana" min="0" max="100" value="100" aria-label="蓝量"></meter>
         <div class="vital-label energy"><span id="level-label">等级 1</span><b id="xp-value">0 / 22</b></div>
         <meter id="xp" min="0" max="22" value="0" aria-label="经验"></meter>
+        <div class="intent" id="intent" hidden><div class="vital-label"><span data-copy="intent">剑意</span><b id="intent-value">0 / 10</b></div><i aria-hidden="true"></i></div>
       </div>
       <div class="enemy">
         <p class="kicker" id="wave"></p>
@@ -84,6 +89,12 @@
           <button data-action="lance"><kbd>2</kbd><span data-copy="lance">裂矛</span><small></small></button>
           <button data-action="burst"><kbd>3</kbd><span data-copy="burst">爆印</span><small></small></button>
           <button data-action="chain"><kbd>4</kbd><span data-copy="chain">连弧</span><small></small></button>
+        </div>
+        <div class="ranged-controls sword-controls" hidden>
+          <button data-action="sweep"><kbd>1</kbd><span data-copy="sweep">破阵</span><small></small></button>
+          <button data-action="cleave"><kbd>2</kbd><span data-copy="cleave">崩山</span><small></small></button>
+          <button data-action="counter"><kbd>3</kbd><span data-copy="counter">剑反</span><small></small></button>
+          <button data-action="rain"><kbd>4</kbd><span data-copy="rain">万剑归宗</span><small></small></button>
         </div>
       </div>
     </section>
@@ -136,10 +147,17 @@
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
         <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾。身体稳住，头轻摆可短暂闪避，再回到原路线。震荡需要格挡。</dd></div>
         <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落会自动飞来。12 秒无伤掉一枚可挡一次伤害的护符，远程招式消耗可自动恢复的蓝量。</dd></div>
-        <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手靠近胸前，印式亮起后将一手轻甩出去。</dd></div>
+        <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手在胸前靠近，向前或斜侧方轻甩。两只手可以一起甩出。</dd></div>
         <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>
         <div><dt data-copy="burst">爆印</dt><dd data-copy="burstHelp">双手在腰前靠近，再轻甩。近身也能释放，爆炸伤及附近敌人。</dd></div>
         <div><dt data-copy="chain">连弧</dt><dd data-copy="chainHelp">胸前一手叠在另一手上方，再轻甩。能量会跳向附近敌人。</dd></div>
+      </dl>
+      <dl class="guide-list sword-guide" hidden>
+        <div><dt data-copy="swordSign">剑诀</dt><dd data-copy="swordSignHelp"></dd></div>
+        <div><dt data-copy="sweep"></dt><dd data-copy="sweepHelp"></dd></div>
+        <div><dt data-copy="cleave"></dt><dd data-copy="cleaveHelp"></dd></div>
+        <div><dt data-copy="counter"></dt><dd data-copy="counterHelp"></dd></div>
+        <div><dt data-copy="rain"></dt><dd data-copy="rainHelp"></dd></div>
       </dl>
       <p class="status" data-copy="cameraHelp">体感只需轻微动作。让肩、髋、膝、脚踝入镜，留出活动空间。</p>
       <div class="training-replay" id="training-replay" hidden>

@@ -3,7 +3,7 @@ export const DRAFT_TIME = 10;
 export const WARD_INTERVAL = 12;
 export const DROP_TIME = .78;
 export const DROP_COLORS = {experience:0xc68bff,ward:0x78ead8,flow:0x73aaff,mana:0x55dcff,repair:0xfcb08c};
-export const MANA_COST = {pulse:12,lance:24,burst:21,chain:18};
+export const MANA_COST = {pulse:12,lance:24,burst:21,chain:18,cleave:10,counter:6};
 
 export class Progression {
   constructor(emit,random) {

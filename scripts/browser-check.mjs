@@ -2,6 +2,7 @@ import {chromium} from 'playwright';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import {checkSwordHero} from './sword-browser-check.mjs';
 
 const artifactDir = process.env.BROWSER_ARTIFACT_DIR;
 if (artifactDir) await mkdir(artifactDir,{recursive:true});
@@ -78,7 +79,7 @@ try {
   await capture('landing-mobile');
   await page.locator('#start-keyboard').click();
   assert.equal(await page.locator('#training-card').isVisible(),false);
-  for (const button of await page.locator('.combat-controls button').all()) {
+  for (const button of await page.locator('.combat-controls button:visible').all()) {
     const box = await button.boundingBox();
     assert.ok(box.x>=0 && box.x+box.width<=390.5,await button.textContent());
   }
@@ -187,6 +188,7 @@ try {
   await capture('final-boss');
   assert.deepEqual(errors,[]);
   console.log('PASS lane controls, dodge lock, close-range casting, directional hits and desktop/mobile flow');
+  await page.close();
 
   const motion=await browser.newPage({viewport:{width:390,height:844},permissions:['camera']});
   motion.on('pageerror',error=>errors.push(String(error)));
@@ -210,7 +212,7 @@ try {
               message.bitmap.close();
               window.motionFrames++;
               queueMicrotask(()=>this.onmessage?.({data:{type:'result',epoch:message.epoch,time:message.time,
-                width:640,height:480,points:window.motionFixture}}));
+                width:640,height:480,points:window.motionFixture,handPoints:message.sword?window.swordHands??[]:[]}}));
             }
           },
         };
@@ -262,6 +264,44 @@ try {
   assert.equal(await motion.evaluate(()=>window.motionBattle.player.lane),-1);
   assert.deepEqual(errors,[]);
   console.log('PASS camera practice, punch, body lane selection and head dodge returning to the same lane');
+  await motion.reload();
+  await motion.locator('#start-camera:enabled').waitFor();
+  await motion.locator('input[value=saint]').check();
+  await motion.locator('#start-camera').click();
+  const poseSword=async (joints,signs)=>{
+    const before=await motion.evaluate(({joints,signs})=>{
+      for(const [i,[x,y]] of joints.entries()) Object.assign(window.motionFixture[15+i],{x,y,z:-.03});
+      window.swordHands=signs.flatMap((direction,i)=>{
+        if(!direction)return [];
+        const {x,y}=window.motionFixture[15+i];
+        const hand=Array.from({length:21},()=>({x,y,z:0}));
+        for(const [finger,offset,fold] of [[5,-.019,false],[9,-.007,false],[13,.005,true],[17,.017,true]]){
+          const lengths=fold?[.050,.06,.046,.039]:[.05,.065,.08,.098];
+          for(let j=0;j<4;j++)hand[finger+j]={x:x+offset,y:y+direction*lengths[j],z:0};
+        }
+        hand[4]={x:x+.002,y:y+direction*.042,z:0};
+        return [hand];
+      });
+      return window.motionFrames;
+    },{joints,signs});
+    await motion.waitForFunction(n=>window.motionFrames>=n+2,before);
+  };
+  const step=id=>motion.locator('#training-card[data-step="'+id+'"]').waitFor();
+  await step('sweep');
+  await poseSword([[.49,.38],[.68,.48]],[-1,0]);
+  await poseSword([[.29,.38],[.68,.48]],[-1,0]);
+  await step('cleave');
+  await poseSword([[.40,.16],[.69,.53]],[-1,0]);
+  await poseSword([[.4,.40],[.69,.53]],[-1,0]);
+  await step('counter');
+  await poseSword([[.44,.35],[.56,.40]],[-1,1]);
+  await step('rain');
+  await poseSword([[.40,.15],[.68,.48]],[-1,0]);
+  await step('dodge');
+  assert.deepEqual(errors,[]);
+  console.log('PASS all four sword signs through the synthetic camera and hand-landmark path');
+  await motion.close();
+  await checkSwordHero(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
 } finally {
   await browser.close();
 }

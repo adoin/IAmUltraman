@@ -17,6 +17,17 @@ const neutral = {
   knees:[[36,76],[60,76]],
   ankles:[[34,95],[62,95]],
 };
+export const SWORD_TRAINING=[
+  {id:'sweep',title:'sweep',hint:'sweepHelp',keys:'1',distance:6},
+  {id:'cleave',title:'cleave',hint:'cleaveHelp',keys:'2',distance:6},
+  {id:'counter',title:'counter',hint:'counterHelp',keys:'3',distance:5},
+  {id:'rain',title:'rain',hint:'rainHelp',keys:'4',distance:8},
+  TRAINING_STEPS.find(step=>step.id==='dodge'),
+];
+const swordPoses={
+  sweep:[[44,41],[79,43]],cleave:[[69,14],[70,58]],
+  counter:[[53,40],[54,52]],rain:[[65,40],[66,12]],
+};
 const handSeals = {
   pulse:{elbows:[[27,47],[69,47]],wrists:[[42,44],[54,44]]},
   lance:{elbows:[[31,41],[65,41]],wrists:[[42,15],[54,15]]},
@@ -56,6 +67,12 @@ export function drawTrainingPose(canvas,kind,release) {
       pose.wrists=[[35,24],[61,24]];
       focus=['arm0','arm1'];
     }
+  } else if (swordPoses[kind]) {
+    pose.elbows=[[25,48],[72,35]];
+    pose.wrists=[[31,55],swordPoses[kind][Number(release)]];
+    if (kind==='counter') pose.wrists[0]=release?[42,30]:[42,44];
+    focus=kind==='counter'?['arm0','arm1']:['arm1'];
+    forward=pose.wrists[1];
   } else {
     Object.assign(pose,handSeals[kind]);
     focus=['arm0','arm1'];
@@ -94,6 +111,10 @@ export function drawTrainingPose(canvas,kind,release) {
     line([pose.shoulders[i],pose.elbows[i],pose.wrists[i]],arm,4.3);
     line([pose.hips[i],pose.knees[i],pose.ankles[i]],leg,4.3);
     circle(pose.wrists[i],3.9,arm);
+    if (swordPoses[kind] && focus.includes('arm'+i)) {
+      const [x,y]=pose.wrists[i],dy=kind==='counter'&&i===1?7:-7;
+      for (const dx of [-1.5,1.5]) line([[x+dx,y],[x+dx+1,y+dy]],accent,1.5);
+    }
     circle(pose.ankles[i],3.4,leg);
   }
   if(forward){

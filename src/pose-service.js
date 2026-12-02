@@ -37,10 +37,10 @@ export class PoseService {
     try{this.worker.postMessage({type:'prepare-hands'});}
     catch{this.hands='error';}
   }
-  sendFrame(bitmap,time,epoch,draftId){
+  sendFrame(bitmap,time,epoch,draftId,sword=false){
     if(!this.ready||!this.worker||this.busy||(draftId!==undefined&&this.hands!=='ready')){bitmap.close();return false;}
     this.busy=true;
-    try{this.worker.postMessage({type:'frame',bitmap,time,epoch,...(draftId===undefined?{}:{draftId})},[bitmap]);return true;}
+    try{this.worker.postMessage({type:'frame',bitmap,time,epoch,...(sword?{sword:true}:{}),...(draftId===undefined?{}:{draftId})},[bitmap]);return true;}
     catch(error){this.busy=false;bitmap.close();this.onError(error);return false;}
   }
   dispose(){this.cancel?.();this.cancel=null;this.worker?.terminate();this.worker=null;this.promise=null;this.ready=false;this.busy=false;this.hands='idle';}

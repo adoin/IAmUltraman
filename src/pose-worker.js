@@ -26,7 +26,7 @@ self.onmessage=async({data})=>{
     try{
       hands=await GestureRecognizer.createFromOptions(vision,{
         baseOptions:{modelAssetPath:new URL('../public/models/gesture_recognizer.task',self.location.href).href,delegate:'CPU'},
-        runningMode:'VIDEO',numHands:1,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,
+        runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.38,minHandPresenceConfidence:.38,
         cannedGesturesClassifierOptions:{scoreThreshold:.65,maxResults:1},
       });
       self.postMessage({type:'hands-ready'});
@@ -45,7 +45,9 @@ self.onmessage=async({data})=>{
     try{const start=performance.now();const result=model.detectForVideo(data.bitmap,data.time);const ms=performance.now()-start;
       // Software WebGL can be much slower than the CPU on machines without usable graphics acceleration.
       if(delegate==='GPU'&&ms>300){try{await model.setOptions({baseOptions:{delegate:'CPU'}});delegate='CPU';}catch{/* Keep the working GPU graph if fallback is unavailable. */}}
-      self.postMessage({type:'result',points:result.landmarks[0]||null,time:data.time,epoch:data.epoch,ms,delegate,width:data.bitmap.width,height:data.bitmap.height});}
+      const handPoints=data.sword && hands && result.landmarks.length ?
+        hands.recognizeForVideo(data.bitmap,data.time).landmarks : [];
+      self.postMessage({type:'result',points:result.landmarks[0]||null,handPoints,time:data.time,epoch:data.epoch,ms,delegate,width:data.bitmap.width,height:data.bitmap.height});}
     catch(error){self.postMessage({type:'frame-error',epoch:data.epoch,detail:String(error)});}
     finally{data.bitmap.close();}
   }

@@ -1,4 +1,4 @@
-import {BattleEngine,MOVES,WAVES} from './combat.js';
+import {BattleEngine,MOVES,SWORD_MOVES,WAVES} from './combat.js';
 import {BattleScene} from './scene.js';
 import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
@@ -7,7 +7,8 @@ import {initLanguageUI,t} from './i18n.js';
 import {CENTER_AIM,limitAim} from './targeting.js';
 import {DRAFT_TIME,MANA_COST} from './progression.js';
 import {UpgradeGestureHold} from './upgrade-gestures.js';
-import {TRAINING_STEPS,drawTrainingPose} from './training.js';
+import {TRAINING_STEPS,SWORD_TRAINING,drawTrainingPose} from './training.js';
+import {swordHand} from './sword-gestures.js';
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -52,16 +53,21 @@ let assistedAim = false;
 let heldChoice = {index:-1,progress:0};
 let pickupNotice = null;
 let training = null;
+let trainingSteps=TRAINING_STEPS;
 let poseLane = null;
 const TRAINING_PREFIX = 'rift-training-v1-';
 
-function aimTolerance() { return assistedAim ? .08 : .012; }
+function aimTolerance() { return assistedAim ? (recognizer.mode==='forgiving'?.13:.08) : .012; }
 
 function actAt(kind,side,prepared=false,point=aim) {
   if (!battle.active || !scene) return false;
+  if (kind==='rain' && battle.intent===0) {
+    transient={key:'needIntent',until:battle.time+1};
+    return false;
+  }
   if (training) {
     if (training.passedAt!==null) return false;
-    if (TRAINING_STEPS[training.index].id!==kind) {
+    if (trainingSteps[training.index].id!==kind) {
       training.tryCurrent = true;
       return false;
     }
@@ -75,8 +81,10 @@ export const battle = new BattleEngine(event => {
   const {type,action,outcome,damage,critical,key,item,source} = event;
   if (type==='wave') scene?.syncEnemies();
   if (type==='dodge-start') audio.play('dodge');
+  if (type==='action' && MOVES[action.kind].sword) audio.play(action.kind);
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
-  if (['launch','hit','kill','telegraph','cleared'].includes(type)) audio.play(type);
+  if (['launch','hit','kill','telegraph','cleared'].includes(type) &&
+      (action?.kind!=='rain'||type!=='hit'||action.fallen%5===1)) audio.play(type);
   if (type==='hit') {
     if (training) {
       passTrainingStep(action.kind);
@@ -135,8 +143,10 @@ const pose = new PoseService({
     if (!battle.active) return;
     trackingAt = performance.now();
     const previous = tracking;
-    tracking = recognizer.update(data.points,data.time,data.width,data.height);
-    if (tracking.dodge && (!training || TRAINING_STEPS[training.index].id==='dodge')) requestDodge(tracking.dodge);
+    const signs=battle.hero==='saint'?(data.handPoints??[]).map(p=>swordHand(p,data.width,data.height)):null;
+    const allowRain=battle.intent>0 && battle.cooldown('rain')===0 && (!training || trainingSteps[training.index].id==='rain');
+    tracking = recognizer.update(data.points,data.time,data.width,data.height,signs,allowRain);
+    if (tracking.dodge && (!training || trainingSteps[training.index].id==='dodge')) requestDodge(tracking.dodge);
     if (!training && tracking.lane!==null && tracking.lane!==poseLane && battle.setLane(tracking.lane)) poseLane = tracking.lane;
     if (tracking.armed && !previous?.armed) audio.play('seal');
     setDefense();
@@ -168,6 +178,31 @@ function showPreview() {
   $('preview').hidden = mode==='keyboard' || !started || !$('show-preview').checked;
 }
 
+function selectHero(hero) {
+  battle.hero=hero==='saint'?'saint':'warden';
+  const saint=battle.hero==='saint';
+  trainingSteps=saint?SWORD_TRAINING:TRAINING_STEPS;
+  document.querySelector('input[name="hero"][value="'+battle.hero+'"]').checked=true;
+  document.querySelector('.melee-controls').hidden=saint;
+  document.querySelector('.ranged-controls').hidden=saint;
+  document.querySelector('.sword-controls').hidden=!saint;
+  document.querySelector('.sword-guide').hidden=!saint;
+  for (const row of document.querySelectorAll('.guide-list:first-of-type > div')) {
+    const key=row.querySelector('dt').dataset.copy;
+    row.hidden=saint && !['move','aim','loot'].includes(key);
+  }
+  const lead=document.querySelector('.lead');
+  lead.dataset.copy=saint?'saintLead':'lead';
+  setText(lead,t(lead.dataset.copy));
+  const cameraHelp=document.querySelector('#guide .status');
+  cameraHelp.dataset.copy=saint?'swordCameraHelp':'cameraHelp';
+  setText(cameraHelp,t(cameraHelp.dataset.copy));
+  $('intent').hidden=!saint;
+  $('guard').hidden=saint;
+  $('guard-value').parentElement.hidden=saint;
+  scene?.selectHero();
+}
+
 function updateHUD() {
   updateUpgrade();
   updateTraining();
@@ -180,6 +215,10 @@ function updateHUD() {
   const enemyAttacker = battle.enemies.find(enemy => enemy.attack);
   const alive = battle.enemies.filter(enemy => enemy.hp>0).length;
   const progress = battle.progression;
+  if (battle.hero==='saint') {
+    setText($('intent-value'),battle.intent+' / 10');
+    $('intent').style.setProperty('--fill',battle.intent*10+'%');
+  }
   $('hp').value = battle.hp;
   $('guard').max = progress.maxShield;
   $('guard').value = battle.energy;
@@ -187,7 +226,7 @@ function updateHUD() {
   $('mana').value = progress.mana;
   $('xp').max = progress.goal;
   $('xp').value = progress.experience;
-  setText($('hp-value'),String(Math.ceil(battle.hp)));
+  setText($('hp-value'),Math.ceil(battle.hp)+(battle.hero==='saint'&&progress.barrier?' ◇'+progress.barrier:''));
   setText($('guard-value'),Math.ceil(battle.energy)+(progress.barrier?' ◇'+progress.barrier:''));
   setText($('mana-value'),String(Math.floor(progress.mana)));
   setText($('level-label'),t('level')+' '+progress.level);
@@ -214,7 +253,8 @@ function updateHUD() {
   $('hit-veil').hidden = hitUntil<=battle.time;
   $('pose-status').hidden = !!training || mode==='keyboard' && !tracking;
   if (!$('pose-status').hidden) {
-    const message = tracking?.armed ? t(tracking.seal)+' · '+t('castReady') :
+    const message = battle.hero==='saint' ? t(pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':tracking?.swordReady?'swordReady':'swordWaiting') :
+      tracking?.armed ? t(tracking.seal)+' · '+t('castReady') :
       tracking?.seal ? t(tracking.seal) :
       t(tracking?.tracking ? tracking.legs?'tracking':'fullBody':'findBody');
     setText($('pose-label'),message);
@@ -225,34 +265,35 @@ function updateHUD() {
   for (const button of moveButtons) {
     const kind = button.dataset.action;
     const left = battle.cooldown(kind);
-    const anotherStep = training && (TRAINING_STEPS[training.index].id!==kind || training.passedAt!==null);
+    const anotherStep = training && (trainingSteps[training.index].id!==kind || training.passedAt!==null);
     const cost = MANA_COST[kind]??0;
-    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>progress.mana));
+    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>progress.mana||kind==='rain'&&!battle.intent));
     button.classList.toggle('training-control',!!training&&!anotherStep);
     const display = button.querySelector('small');
-    if (display) setText(display,left>0?left.toFixed(1)+'s':cost+' '+t('mana'));
+    if (display) setText(display,left>0?left.toFixed(1)+'s':kind==='rain'?battle.intent+' × 10':cost?cost+' '+t('mana'):'');
   }
   for (const button of laneButtons) {
     button.setAttribute('aria-pressed',String(Number(button.dataset.lane)===battle.player.lane));
     button.setAttribute('aria-disabled',String(!!training||!battle.active||battle.dodging));
   }
   for (const button of dodgeButtons) {
-    const practicing = training && TRAINING_STEPS[training.index].id==='dodge' && training.passedAt===null;
+    const practicing = training && trainingSteps[training.index].id==='dodge' && training.passedAt===null;
     button.classList.toggle('training-control',!!practicing);
     button.setAttribute('aria-disabled',String(!battle.active||battle.time<battle.dodgeReadyAt||!!training&&!practicing));
   }
 }
 
-function trainingGroup() { return mode==='keyboard'?'keyboard':'motion'; }
+function trainingGroup() { return (battle.hero==='saint'?'saint-':'')+(mode==='keyboard'?'keyboard':'motion'); }
 
 function trainingCompleted(group) {
   try {return localStorage.getItem(TRAINING_PREFIX+group)==='done';} catch {return false;}
 }
 
 function prepareTrainingStep() {
-  const step = TRAINING_STEPS[training.index];
+  const step = trainingSteps[training.index];
   releaseInputs();
   battle.setTrainingDistance(step.distance);
+  if (step.id==='rain') battle.intent=Math.max(1,battle.intent);
   training.passedAt = null;
   training.tryCurrent = false;
   training.guardTime = 0;
@@ -261,7 +302,7 @@ function prepareTrainingStep() {
 }
 
 function passTrainingStep(kind) {
-  if (!training || training.passedAt!==null || TRAINING_STEPS[training.index].id!==kind) return;
+  if (!training || training.passedAt!==null || trainingSteps[training.index].id!==kind) return;
   training.passedAt = battle.time;
   audio.play('pickup');
 }
@@ -270,19 +311,21 @@ function updateTraining() {
   $('arena').classList.toggle('training-mode',!!training);
   $('training-card').hidden = !training;
   $('guard-control').classList.toggle('training-control',!!training&&
-    TRAINING_STEPS[training.index].id==='guard'&&training.passedAt===null);
+    trainingSteps[training.index].id==='guard'&&training.passedAt===null);
   if (!training) return;
-  const step = TRAINING_STEPS[training.index];
+  const step = trainingSteps[training.index];
   $('training-card').dataset.step = step.id;
-  setText($('training-progress'),`${training.index+1} / ${TRAINING_STEPS.length}`);
+  setText($('training-progress'),`${training.index+1} / ${trainingSteps.length}`);
   setText($('training-title'),t(step.title));
   const motion = mode!=='keyboard';
   const hands = tracking?.limbs && Object.values(tracking.limbs).filter(limb=>limb.hand).length;
   const bodyVisible = tracking?.tracking &&
-    (step.id==='dodge'?tracking.head:step.id==='kick'?tracking.legs:hands>=(step.id==='punch'?1:2));
+    (step.id==='dodge'?tracking.head:step.id==='kick'?tracking.legs:hands>=(['punch','sweep','cleave','rain'].includes(step.id)?1:2));
   $('training-diagrams').hidden = !motion;
   const key = training.passedAt!==null?'trainPassed':
     motion&&!bodyVisible?(step.id==='dodge'?'trainSeeHead':step.id==='kick'?'trainSeeLegs':'trainSeeArms'):
+      motion&&battle.hero==='saint' && step.id!=='dodge' && !tracking?.swordReady ?
+        (pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':'swordWaiting'):
       motion&&tracking?.armed&&tracking.seal===step.id?'castReady':
         training.tryCurrent?'trainFocus':motion?(step.id==='guard'?'trainSteady':step.id==='dodge'?'trainDodgeWait':'trainWaiting'):'trainLocked';
   setText($('training-hint'),motion?t(step.hint):t(step.id==='guard'?'trainHoldKey':'trainPressKey')+' '+step.keys);
@@ -292,13 +335,17 @@ function updateTraining() {
 
 function advanceTraining(dt) {
   if (!training || !battle.active) return;
-  if (TRAINING_STEPS[training.index].id==='guard') {
+  if (trainingSteps[training.index].id==='counter' && training.passedAt===null && battle.counterUntil>battle.time &&
+      battle.counterUntil-battle.time<.8) {
+    battle.resolveAttack(battle.target,{kind:'shot',lane:battle.player.lane});
+  }
+  if (trainingSteps[training.index].id==='guard') {
     training.guardTime = battle.guard ? training.guardTime+dt : 0;
     if (training.guardTime>=.3) passTrainingStep('guard');
   }
   if (training.passedAt===null || battle.time-training.passedAt<.68) return;
   training.index++;
-  if (training.index===TRAINING_STEPS.length) finishTraining();
+  if (training.index===trainingSteps.length) finishTraining();
   else prepareTrainingStep();
 }
 
@@ -343,11 +390,11 @@ function updateUpgrade() {
 
 function setDefense() {
   const guard = keys.has('KeyL')||pointers.size>0||!!tracking?.guard;
-  battle.setDefense(guard && (!training||TRAINING_STEPS[training.index].id==='guard'));
+  battle.setDefense(battle.hero!=='saint' && guard && (!training||trainingSteps[training.index].id==='guard'));
 }
 
 function requestDodge(direction) {
-  if (training && (TRAINING_STEPS[training.index].id!=='dodge'||training.passedAt!==null)) return;
+  if (training && (trainingSteps[training.index].id!=='dodge'||training.passedAt!==null)) return;
   if (battle.dodge(direction)) passTrainingStep('dodge');
 }
 
@@ -413,6 +460,7 @@ function enterBattle({forceTraining=false,skipTraining=false}={}) {
 async function playWithMedia(source,file,forceTraining=false) {
   if (!loaded || entering) return;
   entering = true;
+  document.querySelector('.hero-select').disabled=true;
   $('start-camera').disabled = true;
   $('start-keyboard').disabled = true;
   setStatus('cameraLoading');
@@ -421,7 +469,8 @@ async function playWithMedia(source,file,forceTraining=false) {
   const session = epoch;
   try {
     if (source==='camera') {
-      const device = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+      const width=battle.hero==='saint'?960:640;
+      const device = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:width},height:{ideal:width*.75},facingMode:'user'},audio:false});
       if (session!==epoch) {
         device.getTracks().forEach(track=>track.stop());
         return;
@@ -453,6 +502,7 @@ async function playWithMedia(source,file,forceTraining=false) {
     }
   } finally {
     entering = false;
+    document.querySelector('.hero-select').disabled=false;
     $('start-camera').disabled = !loaded;
     $('start-keyboard').disabled = !loaded;
   }
@@ -466,14 +516,14 @@ async function sendVideoFrame(now) {
   const session = epoch;
   videoTime = video.currentTime;
   lastFrame = now;
-  const scale = Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+  const scale = Math.min(1,(battle.hero==='saint'?960:640)/Math.max(video.videoWidth,video.videoHeight));
   try {
     const bitmap = await createImageBitmap(video,{
       resizeWidth:Math.max(1,Math.round(video.videoWidth*scale)),
       resizeHeight:Math.max(1,Math.round(video.videoHeight*scale)),
     });
     if (session===epoch && !battle.paused && battle.status==='playing' &&
-        draftId===battle.progression.draft?.id) pose.sendFrame(bitmap,now,session,draftId);
+        draftId===battle.progression.draft?.id) pose.sendFrame(bitmap,now,session,draftId,battle.hero==='saint');
     else bitmap.close();
   } catch {
     if (session===epoch) stopMedia('cameraLost');
@@ -652,7 +702,11 @@ window.addEventListener('keydown',event => {
     setDefense();
   } else if (keyMoves[event.code]) {
     event.preventDefault();
-    if (!event.repeat) actAt(...keyMoves[event.code]);
+    if (!event.repeat) {
+      const [kind,side]=keyMoves[event.code];
+      const slot=['pulse','lance','burst','chain'].indexOf(kind);
+      actAt(battle.hero==='saint' && slot>=0?SWORD_MOVES[slot]:kind,side);
+    }
   } else if (event.code==='KeyF' && !event.repeat) {
     if (actAt('punch',slideSide)) slideSide=slideSide==='left'?'right':'left';
   }
@@ -692,5 +746,14 @@ function frame(now) {
 }
 
 initLanguageUI(document,updateHUD);
+let initialHero='warden';
+try { initialHero=localStorage.getItem('rift-hero')??initialHero; } catch {}
+selectHero(initialHero);
+for (const input of document.querySelectorAll('input[name="hero"]')) input.addEventListener('change',()=>{
+  if (!entering && !started && input.checked) {
+    selectHero(input.value);
+    try { localStorage.setItem('rift-hero',input.value); } catch {}
+  }
+});
 loadPending = load().finally(()=>{loadPending=null;});
 requestAnimationFrame(frame);
