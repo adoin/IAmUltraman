@@ -26,12 +26,20 @@ try {
   async function aimEnemy(index) {
     const {x,y}=await page.evaluate(async index=>{
       const {battle,scene}=await import(document.querySelector('script[type=module]').src);
-      await new Promise(requestAnimationFrame);
       const actor=scene.actors.get(battle.enemies[index].id);
-      const center=actor.source.hitBounds.getCenter(scene.camera.position.clone());
-      actor.root.localToWorld(center).project(scene.camera);
-      const rect=scene.canvas.getBoundingClientRect();
-      return {x:rect.x+(.5+center.x*.5)*rect.width,y:rect.y+(.5-center.y*.5)*rect.height};
+      // The fixture teleports enemies and changes viewport size. Aim at the
+      // settled projection rather than a frame from the previous camera angle.
+      let position,steady=0;
+      for(let i=0;i<90&&steady<3;i++){
+        await new Promise(requestAnimationFrame);
+        const center=actor.source.hitBounds.getCenter(scene.camera.position.clone());
+        actor.root.localToWorld(center).project(scene.camera);
+        const rect=scene.canvas.getBoundingClientRect();
+        const x=rect.x+(.5+center.x*.5)*rect.width,y=rect.y+(.5-center.y*.5)*rect.height;
+        steady=position&&Math.hypot(x-position.x,y-position.y)<1?steady+1:0;
+        position={x,y};
+      }
+      return position;
     },index);
     await page.mouse.move(x,y);
   }
