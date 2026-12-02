@@ -1,5 +1,7 @@
 # 裂域回响 美术
 
+机甲守门人由两张独立的正交参考图生成。前视图的青色目镜和后视图的封闭头甲分别放入 Tripo 的「前」「后」槽。使用 Blender 运行 `blender -b --factory-startup -P art/rig_warden.py -- <原始GLB> 90` 可重建网页用蒙皮模型。拳与脚的落点分别绑定到左右掌骨和足骨。[前视图](concepts/warden-front.png) · [后视图](concepts/warden-back.png) · [Tripo 原始模型](https://studio.tripo3d.com/workspace/generate/58dd37a7-3b1a-47c9-84ab-45a31cbb7ac9)
+
 剑圣的定稿在 `concepts/sword-saint.png`，修正手势后的 Tripo 高模在 `models/sword-saint.glb`。用 Blender 运行 `blender -b --factory-startup -P art/rig_sword_saint.py` 可生成网页用的蒙皮模型和技能动作。左右眼睑的发光网格跟随场内角色的头骨，万剑归宗时点亮。
 
 角色概念图均由内置 ImageGen 生成。每张都是单体、无背景道具、全身中立姿势的建模参考。Tripo Studio 用对应概念输入进行图生 3D，所有素材均为本项目设计。

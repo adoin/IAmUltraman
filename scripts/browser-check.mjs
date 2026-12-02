@@ -3,6 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {checkSwordHero} from './sword-browser-check.mjs';
+import {checkWardenImpact} from './warden-browser-check.mjs';
 
 const artifactDir = process.env.BROWSER_ARTIFACT_DIR;
 if (artifactDir) await mkdir(artifactDir,{recursive:true});
@@ -318,6 +319,7 @@ try {
   console.log('PASS all four sword signs through the synthetic camera and hand-landmark path');
   await motion.close();
   await checkSwordHero(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
+  await checkWardenImpact(browser,process.env.GAME_URL||'http://127.0.0.1:4173',artifactDir);
 } finally {
   await browser.close();
 }

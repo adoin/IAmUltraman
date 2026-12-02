@@ -83,8 +83,12 @@ export const battle = new BattleEngine(event => {
   if (type==='dodge-start') audio.play('dodge');
   if (type==='action' && MOVES[action.kind].sword) audio.play(action.kind);
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
-  if (['launch','hit','kill','telegraph','cleared'].includes(type) &&
-      (action?.kind!=='rain'||type!=='hit'||action.fallen%5===1)) audio.play(type);
+  if (type==='launch') audio.play(action.kind+'Launch');
+  if (type==='hit') {
+    if (!MOVES[action.kind].sword) audio.impact(action,critical);
+    else if (action.kind!=='rain'||action.fallen%5===1) audio.play('hit');
+  }
+  if (['kill','telegraph','cleared'].includes(type)) audio.play(type);
   if (type==='hit') {
     if (training) {
       passTrainingStep(action.kind);

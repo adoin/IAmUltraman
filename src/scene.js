@@ -5,6 +5,7 @@ import {ARENA,CREATURES,MOVES} from './combat.js';
 import {chooseScreenTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
 import {Warden} from './warden.js';
+import {wardenLaunch,wardenHit} from './warden-effects.js';
 import {SwordArt} from './sword-art.js';
 
 const v = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
@@ -39,7 +40,7 @@ export class BattleScene {
     this.camera.lookAt(0,1.32,-6);
     this.scene.add(this.camera);
     this.makeArena();
-    this.warden=new Warden(this);
+    this.warden=null;
     this.playerShadow=this.mesh(new THREE.CircleGeometry(.48,30),new THREE.MeshBasicMaterial({
       color:0x111c19,transparent:true,opacity:.34,depthWrite:false}),this.scene);
     this.playerShadow.rotation.x=-Math.PI/2;
@@ -167,12 +168,14 @@ export class BattleScene {
   async loadAssets() {
     const loader = new GLTFLoader();
     const saint=loader.loadAsync(new URL('../public/models/heroes/sword-saint.glb',import.meta.url).href);
-    const [heroAsset]=await Promise.all([saint,Promise.all(Object.keys(CREATURES).map(async kind => {
+    const mech=loader.loadAsync(new URL('../public/models/heroes/warden.glb',import.meta.url).href);
+    const [heroAsset,wardenAsset]=await Promise.all([saint,mech,Promise.all(Object.keys(CREATURES).map(async kind => {
       const asset = await loader.loadAsync(modelURL(kind));
       asset.hitBounds = new THREE.Box3().setFromObject(asset.scene);
       this.models.set(kind,asset);
     }))]);
     this.sword=new SwordArt(this,heroAsset);
+    this.warden=new Warden(this,wardenAsset);
     this.showDemo();
   }
 
@@ -189,13 +192,14 @@ export class BattleScene {
   showDemo() {
     if (this.demo) return;
     const saint=this.battle.hero==='saint';
-    const model = saint?this.sword.model:this.models.get('cinder-walker');
+    const model = saint?this.sword.model:this.warden.model;
     const display = clone(model.scene);
     display.scale.setScalar(3.6);
-    display.position.set(saint?1.15:0,saint?.28:0,saint?-4.5:-6.7);
+    display.position.set(1.15,saint?.28:0,-4.5);
+    display.rotation.y=saint?0:Math.PI-.32;
     if (saint) for (const name of ['EyeLightL','EyeLightR']) display.getObjectByName(name).visible=false;
     const mixer = new THREE.AnimationMixer(display);
-    mixer.clipAction(model.animations.find(clip => clip.name===(saint?'float':'idle'))).play();
+    if(saint)mixer.clipAction(model.animations.find(clip=>clip.name==='float')).play();
     this.scene.add(display);
     this.demo = {display,mixer};
   }
@@ -223,9 +227,11 @@ export class BattleScene {
       const source = this.models.get(enemy.kind);
       if (!source) continue;
       const spec = CREATURES[enemy.kind];
-      const root = clone(source.scene);
+      const visual = clone(source.scene);
+      const root = new THREE.Group();
+      root.add(visual);
       root.scale.setScalar(spec.height);
-      const mixer = new THREE.AnimationMixer(root);
+      const mixer = new THREE.AnimationMixer(visual);
       const marker = this.mesh(new THREE.RingGeometry(.83,.89,36),new THREE.MeshBasicMaterial({
         color:0xffb076,side:THREE.DoubleSide,transparent:true,opacity:0,depthWrite:false,
       }),this.scene);
@@ -234,7 +240,7 @@ export class BattleScene {
       }),this.scene);
       marker.rotation.x = shadow.rotation.x = -Math.PI/2;
       this.scene.add(root);
-      this.actors.set(enemy.id,{root,mixer,marker,shadow,source,current:null,clip:'',distance:enemy.distance});
+      this.actors.set(enemy.id,{root,visual,mixer,marker,shadow,source,current:null,clip:'',distance:enemy.distance});
     }
   }
 
@@ -272,7 +278,17 @@ export class BattleScene {
       }
     }
     actor.distance = enemy.distance;
-    mixer.update(dt);
+    // Recoil the visible body without moving the bounds used to aim the next hit.
+    const hit=actor.reaction,age=hit?time-hit.at:Infinity;
+    const heavy=hit?.kind==='kick'||hit?.kind==='burst';
+    const hold=heavy ? .064 : .042;
+    const force=hit && age<.33 ? hit.power*Math.min(1,age/.032+.25)*
+      Math.exp(-Math.max(0,age-hold)*11.5)*(this.reducedMotion.matches?.28:1) : 0;
+    actor.visual.position.z=-force*.135;
+    actor.visual.rotation.x=-force*.13;
+    actor.visual.rotation.z=force*(hit?.side??0)*.085;
+    if(age>=hold || !enemy.hp)mixer.update(dt);
+    if(age>=.33)actor.reaction=null;
   }
 
   aimAt(point,tolerance=0) {
@@ -323,6 +339,7 @@ export class BattleScene {
     const {action,enemy,attack,type,item} = event;
     if (type==='wave' && event.wave===1) {
       this.sword?.reset();
+      for(const actor of this.actors.values())actor.reaction=null;
       for (const effect of this.effects) effect.age=effect.life;
     }
     if (action && MOVES[action.kind]?.sword) {
@@ -334,27 +351,16 @@ export class BattleScene {
     } else if (type==='burn') {
       this.spark(v(enemy.x,CREATURES[enemy.kind].height*.47,worldZ(enemy.distance)+.15),0xff7941,6);
     } else if (type==='launch') {
-      const move = MOVES[action.kind];
-      const sign = action.side==='left'?-1:1;
-      const hand=this.warden.arms[sign<0?0:1].fore;
-      this.projectile(hand.localToWorld(v(0,-.28,-.03)),
-        this.impactPoint(action),move.color,move.impact-move.release,action.kind);
+      wardenLaunch(this,action);
       this.kickback = .034;
     } else if (type==='enemy-launch' && attack.kind==='shot') {
       const creature = CREATURES[enemy.kind];
       this.projectile(v(enemy.x,creature.height*.62,worldZ(enemy.distance)),
-        v(attack.aim,1.48,ARENA.eyeOrigin+.1),creature.color,attack.travel,'enemy');
+        v(attack.aim,1.48,ARENA.eyeOrigin+.1),creature.color,attack.travel);
     } else if (type==='enemy-launch' && attack.kind==='surge') {
       this.ring(v(enemy.x,.06,worldZ(enemy.distance)),0xff8f71,attack.travel,this.battle.rangeTo(enemy)+1);
     } else if (type==='hit') {
-      this.spark(enemy===action.target ? this.impactPoint(action) :
-        v(enemy.x,CREATURES[enemy.kind].height*.52,worldZ(enemy.distance)+.1),
-      event.critical ? 0xffd247 : MOVES[action.kind].color??0xffc292,event.critical?24:19);
-      if (action.kind==='burst') this.ring(v(enemy.x,.05,1.6-enemy.distance),0xffa86a,.41,3.8);
-      if (action.kind==='chain' && enemy!==action.target) {
-        this.projectile(v(action.target.x,1.2,1.6-action.target.distance),
-          v(enemy.x,CREATURES[enemy.kind].height*.52,1.6-enemy.distance),MOVES.chain.color,.17,'chain');
-      }
+      wardenHit(this,event);
       this.kickback = action.kind==='kick'?.09:.055;
     } else if (type==='defense' && event.outcome==='damage') {
       this.kickback = .10;
@@ -363,21 +369,18 @@ export class BattleScene {
     }
   }
 
-  projectile(start,end,color,life,kind) {
-    const root = new THREE.Group();
+  projectile(start,end,color,life) {
+    const root=new THREE.Group();
     this.scene.add(root);
-    const size = kind==='lance' ? .16 : kind==='burst' ? .22 : .12;
-    const solid = lightMaterial(color);
-    const core = this.mesh(new THREE.IcosahedronGeometry(size,1),solid,root);
-    core.scale.z = kind==='lance'?3.5:1.7;
-    const halo = this.mesh(new THREE.SphereGeometry(size*2.4,10,8),
+    const core=this.mesh(new THREE.IcosahedronGeometry(.12,1),lightMaterial(color),root);
+    core.scale.z=1.7;
+    const halo=this.mesh(new THREE.SphereGeometry(.29,10,8),
       new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22,depthWrite:false,blending:THREE.AdditiveBlending}),root);
-    halo.scale.z = kind==='lance'?2.7:1.3;
+    halo.scale.z=1.3;
+    root.position.copy(start);
     root.quaternion.setFromUnitVectors(v(0,0,1),end.clone().sub(start).normalize());
-    this.effects.push({root,life,age:0,update:(ratio,dt) => {
-      root.position.lerpVectors(start,end,ratio);
-      if (kind==='burst') root.position.y += Math.sin(ratio*Math.PI)*1.85;
-      root.rotateZ(dt*11);
+    this.effects.push({root,life,age:0,update:(ratio,dt)=>{
+      root.position.lerpVectors(start,end,ratio);root.rotateZ(dt*11);
     }});
   }
 
@@ -434,7 +437,7 @@ export class BattleScene {
     this.clock += this.battle.paused ? 0 : dt;
     this.dust.position.y = Math.sin(this.clock*.36)*.45;
     if (this.demo) {
-      this.demo.display.rotation.y = Math.sin(this.clock*.64)*.17;
+      this.demo.display.rotation.y = (this.battle.hero==='warden'?Math.PI-.32:0)+Math.sin(this.clock*.64)*.17;
       if (this.battle.hero==='saint') this.demo.display.position.y=.32+Math.sin(this.clock*1.3)*.095;
       this.demo.mixer.update(dt);
     }
@@ -488,7 +491,7 @@ export class BattleScene {
       (this.battle.training ? nearest : this.aimAt(point,tolerance).target) : null;
     this.focusRing.visible = !!this.selection;
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
-    this.warden.update(this.battle,tracking,motionView,activeDt);
+    this.warden?.update(this.battle,tracking,motionView,activeDt);
     this.sword?.update(activeDt);
     this.playerShadow.visible=playing;
     this.playerShadow.position.set(this.battle.eyeX,.024,ARENA.eyeOrigin);

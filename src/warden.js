@@ -1,91 +1,109 @@
 import * as THREE from 'three';
-import {ARENA} from './combat.js';
+import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {ARENA,MOVES} from './combat.js';
 
-// Armored field suit. The joint hierarchy keeps the fists, feet and seal on the same body.
+const unit=t=>Math.max(0,Math.min(1,t));
+const ease=t=>t*t*(3-2*t);
+
+// Express the authored joint rotations in character axes, independent of Blender bone roll.
+function driveJoint(bone,x,y=0,z=0) {
+  const {basis,inverse,rest,turn,angles}=bone.userData.drive;
+  turn.setFromEuler(angles.set(x,y,z));
+  bone.quaternion.copy(inverse).multiply(turn).multiply(basis).multiply(rest);
+}
+
 export class Warden {
-  constructor(host) {
+  constructor(host,model) {
+    this.battle=host.battle;
+    this.model=model;
     this.root=new THREE.Group();
     this.root.name='Warden';
+    this.body=clone(model.scene);
+    this.root.add(this.body);
     host.scene.add(this.root);
-    const mat=(color,metalness=.15)=>new THREE.MeshStandardMaterial({color,metalness,roughness:.56});
-    const fabric=mat(0x283e3c),armor=mat(0x677f75,.47),dark=mat(0x344947,.38),warm=mat(0xb49569,.42);
-    const light=new THREE.MeshBasicMaterial({color:0x9ef0d4});
-    const joint=(parent,x,y,z)=>{
-      const g=new THREE.Group();parent.add(g);g.position.set(x,y,z);return g;
+    this.root.scale.setScalar(1.95);
+    const joint=name=>{
+      const bone=this.body.getObjectByName(name);
+      const basis=bone.parent.getWorldQuaternion(new THREE.Quaternion());
+      bone.userData.drive={basis,inverse:basis.clone().invert(),rest:bone.quaternion.clone(),
+        turn:new THREE.Quaternion(),angles:new THREE.Euler()};
+      return bone;
     };
-    const shell=(parent,x,y,z,w,h,d,material)=>{
-      const m=new THREE.Mesh(new THREE.SphereGeometry(1,12,9),material);
-      m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m;
-    };
-    const plate=(parent,x,y,z,w,h,d,material,rz=0)=>{
-      const m=host.box(w,h,d,material,parent,x,y,z);m.rotation.z=rz;return m;
-    };
-    this.torso=joint(this.root,0,.99,0);
-    shell(this.torso,0,.24,0,.267,.34,.16,fabric);
-    shell(this.torso,0,.32,-.036,.289,.235,.16,armor);
-    shell(this.torso,0,-.005,0,.21,.13,.145,dark);
-    plate(this.torso,0,.17,.14,.29,.37,.075,dark);
-    for(const side of [-1,1]){
-      plate(this.torso,side*.117,.24,.19,.058,.25,.044,armor,-side*.13);
-      plate(this.torso,side*.067,.28,.215,.017,.12,.015,light,-side*.12);
-      plate(this.torso,side*.18,.025,.09,.077,.12,.075,warm);
-    }
-    this.head=joint(this.torso,0,.59,-.015);
-    shell(this.head,0,0,0,.155,.184,.14,dark);
-    shell(this.head,0,.045,.025,.157,.14,.136,armor);
-    shell(this.head,0,.012,-.099,.145,.067,.065,fabric);
-    plate(this.head,0,.024,-.157,.20,.021,.012,light);
-    this.arms=[];this.legs=[];
-    for(const side of [-1,1]){
-      const upper=joint(this.torso,.29*side,.398,0),fore=joint(upper,0,-.285,0);
-      shell(upper,0,-.03,0,.127,.115,.14,armor);
-      shell(upper,0,-.17,0,.088,.15,.087,fabric);
-      shell(fore,0,-.115,0,.095,.15,.105,dark);
-      plate(fore,side*.064,-.12,.025,.055,.162,.096,warm);
-      shell(fore,0,-.275,-.016,.088,.092,.083,armor);
-      this.arms.push({upper,fore});
-      const thigh=joint(this.root,side*.12,.93,0),shin=joint(thigh,0,-.395,0);
-      shell(thigh,0,-.175,0,.112,.232,.123,fabric);
-      shell(shin,0,-.015,-.045,.102,.098,.091,armor);
-      shell(shin,0,-.20,0,.09,.19,.089,dark);
-      shell(shin,0,-.363,-.055,.099,.076,.162,armor);
-      this.legs.push({thigh,shin});
-    }
-    this.seal=new THREE.Mesh(new THREE.TorusGeometry(.19,.013,6,8),light.clone());
-    this.torso.add(this.seal);this.seal.position.set(0,.24,-.57);
-    this.barrier=new THREE.Mesh(new THREE.RingGeometry(.38,.403,8),new THREE.MeshBasicMaterial({
+    this.torso=joint('Torso');
+    this.arms=['L','R'].map(s=>({upper:joint('Upper'+s),fore:joint('Fore'+s),palm:joint('Palm'+s)}));
+    this.legs=['L','R'].map(s=>({thigh:joint('Thigh'+s),shin:joint('Shin'+s),toe:joint('Toe'+s)}));
+    this.seal=new THREE.Mesh(new THREE.TorusGeometry(.12,.009,6,8),new THREE.MeshBasicMaterial({color:0x9ef0d4}));
+    this.root.add(this.seal);
+    this.barrier=new THREE.Mesh(new THREE.RingGeometry(.25,.266,8),new THREE.MeshBasicMaterial({
       color:0x95ffd6,transparent:true,opacity:.7,side:THREE.DoubleSide}));
-    this.torso.add(this.barrier);this.barrier.position.set(0,.24,-.52);
+    this.root.add(this.barrier);this.barrier.position.set(0,.66,-.30);
     this.root.visible=false;
+  }
+  strikeOrigin(kind,side) {
+    // Events arrive during the simulation tick, before the next rendered pose.
+    this.pose(this.battle,this.tracking,this.motion);
+    const i=side==='left'?0:1;
+    return (kind==='kick'?this.legs[i].toe:this.arms[i].palm).getWorldPosition(new THREE.Vector3());
   }
   update(battle,tracking,motion,dt) {
     this.root.visible=battle.status==='playing'&&battle.hero==='warden';
     if(!this.root.visible)return;
-    const {action}=battle;
     const laneDelta=battle.eyeX-this.root.position.x;
     this.root.position.set(THREE.MathUtils.lerp(this.root.position.x,battle.eyeX,1-Math.exp(-dt*22)),0,ARENA.eyeOrigin);
-    this.torso.rotation.z=-THREE.MathUtils.clamp(laneDelta,-.8,.8)*.13;
-    const sideName=['left','right'],t=action?Math.max(0,action.age-action.windup):0;
-    const power=action?Math.max(0,1-Math.abs(t-action.impact)/(action.kind==='kick'?.26:.20)):0;
+    this.root.rotation.z=-THREE.MathUtils.clamp(laneDelta,-.8,.8)*.13;
+    const target=battle.action?.target;
+    const facing=target?Math.atan2(battle.player.x-target.x,target.distance):0;
+    this.root.rotation.y=THREE.MathUtils.lerp(this.root.rotation.y,facing,1-Math.exp(-dt*16));
+    this.tracking=tracking;this.motion=motion;
+    this.pose(battle,tracking,motion);
+  }
+  pose(battle,tracking,motion) {
+    const {action}=battle;
+    const sideName=['left','right'],kind=action?.kind,move=MOVES[kind];
+    const elapsed=action?action.age-action.windup:0;
+    const contact=move?.release??action?.impact??0;
+    const lead=action?unit(elapsed/Math.max(.01,contact)):0;
+    const wind=action&&!action.prepared&&elapsed<contact?Math.sin(Math.PI*lead):0;
+    const hold=kind==='kick'?.075:.05;
+    const release=action?1-ease(unit((elapsed-contact-hold)/Math.max(.08,move.end-contact-hold))):0;
+    const power=ease(unit((lead-.42)/.58))*release;
+    const handed=action?.side==='left'?-1:1;
+    const physical=kind==='kick'||kind==='punch';
+    driveJoint(this.torso,physical?-.105*power:.045*power,handed*(wind*.22-power*(physical?.46:.26)),
+      handed*(kind==='kick'?.16:.045)*power);
+    this.body.position.z=-power*(kind==='kick'?.07:.045);
+    this.body.position.y=-wind*.02;
     const seal=tracking?.seal||(['pulse','lance','burst','chain'].includes(action?.kind)?action.kind:null);
     this.seal.visible=!!seal&&!action?.released;
-    if(this.seal.visible)this.seal.rotation.z=battle.time*2.6;
+
     this.barrier.visible=battle.guard;
     for(let i=0;i<2;i++){
       const sign=i?1:-1,{upper,fore}=this.arms[i],{thigh,shin}=this.legs[i];
       const selected=action?.side===sideName[i],limb=tracking?.limbs?.[sideName[i]];
-      let arm=.17,elbow=.52,roll=sign*.07,leg=.02,knee=-.06;
+      let arm=.17,elbow=.52,roll=-sign*.12,leg=.02,knee=-.06;
       if(motion&&limb?.hand){
         arm=THREE.MathUtils.clamp(.65-limb.hand.y*.55+limb.hand.depth*.5,-.2,1.85);
         elbow=THREE.MathUtils.clamp(.64-limb.hand.depth*.4,.12,.95);
         roll=THREE.MathUtils.clamp(limb.hand.x*.36,-.7,.7);
       }
-      if(action?.kind==='punch'&&selected){arm+=power*1.22;elbow*=1-power;}
-      if(action?.kind==='kick'&&selected){leg=power*1.67;knee=-.52*Math.sin(Math.min(1,t/.27)*Math.PI);}
+      if(kind==='punch'){
+        if(selected){arm+=1.47*power-.27*wind;elbow=elbow*(1-power)+.63*wind;}
+        else {arm+=.27*wind-.18*power;elbow+=.37*power;}
+      }
+      if(kind==='kick'&&selected){leg=.76*wind+1.60*power;knee=-1.18*wind-.07*power;}
       if(battle.guard||seal){arm=.88;elbow=battle.guard?1.15:.61;roll=-sign*(battle.guard?.24:.39);}
-      if(action?.released&&seal&&selected){arm+=power*.7;elbow*=1-power;}
-      upper.rotation.set(arm,0,roll);fore.rotation.x=elbow;
-      thigh.rotation.x=leg;shin.rotation.x=knee;
+      if(seal && power>0 && (selected||kind==='burst'||kind==='pulse')){
+        arm+=power*(kind==='lance'?.83:.59);elbow*=1-power;roll+=sign*power*(kind==='burst'?.56:.26);
+      }
+      driveJoint(upper,arm,0,roll);driveJoint(fore,elbow);
+      driveJoint(thigh,leg);driveJoint(shin,knee);
+    }
+    if(this.seal.visible){
+      const pos=this.arms[0].palm.getWorldPosition(new THREE.Vector3());
+      pos.lerp(this.arms[1].palm.getWorldPosition(new THREE.Vector3()),.5);
+      this.seal.position.copy(this.root.worldToLocal(pos));
+      this.seal.position.z-=.05;this.seal.rotation.z=battle.time*2.6;
+      this.seal.material.color.set(MOVES[seal].color);
     }
   }
 }
