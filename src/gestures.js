@@ -121,7 +121,7 @@ export class GestureRecognizer {
       for (const [i,{side,arm,leg}] of LIMBS.entries()) {
         if (signed[i]) this.motion.delete('punch-'+side);
         else if (!this.armed && !out.seal) this.checkLimb('punch',side,arm.map(index => points[index]),time,easy,out);
-        if (hips && !out.action) this.checkLimb('kick',side,leg.map(index => points[index]),time,easy,out);
+        if (hips && !out.action) this.checkLimb('kick',side,leg.map(index => points[index]),time,easy,out,hero==='sweetheart');
         if (out.action) break;
       }
     }
@@ -221,7 +221,7 @@ export class GestureRecognizer {
     }
   }
 
-  checkLimb(kind,side,[origin,joint,end],time,easy,out) {
+  checkLimb(kind,side,[origin,joint,end],time,easy,out,footFlick=false) {
     const id = kind+'-'+side;
     if (!origin || !joint || !end) {
       this.motion.delete(id);
@@ -234,10 +234,13 @@ export class GestureRecognizer {
     const depth = origin.z-end.z;
     const reach = distance(origin,end);
     const height = origin.y-end.y;
-    const loaded = leg ? bend < (easy?154:145) && (joint.y < origin.y+.69 || depth > .17) :
+    const loaded = leg ? bend < (easy?154:145) && (joint.y < origin.y+(footFlick?.98:.69) || depth > .17) :
       bend < (easy?151:140) && end.y < origin.y+1.12;
+    const shinDepth=joint.z-end.z;
+    if(footFlick && state.locked && loaded && state.releaseShin-shinDepth>(easy?.09:.15))state.locked=false;
     if (loaded && !state.locked) {
-      state.ready ??= {time,lastLoaded:time,bend,depth,reach,height};
+      state.ready ??= {time,lastLoaded:time,bend,depth,reach,height,shinDepth,
+        shinX:end.x-joint.x,shinY:end.y-joint.y};
       state.ready.lastLoaded = time;
     }
     if (!loaded && state.locked && depth < (leg?.22:.2) && end.y > origin.y+(leg?.8:.25)) state.locked = false;
@@ -250,12 +253,16 @@ export class GestureRecognizer {
     const thrust = depth-ready.depth > (easy?.13:.21);
     const extended = bend-ready.bend > (easy?13:17) && reach-ready.reach > (easy?.13:.19);
     const raised = leg && height-ready.height > .08 && depth > .25;
-    if (time-ready.time >= 38 && (thrust || extended || raised) &&
+    const release=footFlick ? shinDepth-ready.shinDepth>(easy?.10:.16) ||
+      (bend-ready.bend>(easy?9:14) && Math.hypot(end.x-joint.x-ready.shinX,end.y-joint.y-ready.shinY)>(easy?.085:.14))
+      : thrust || extended || raised;
+    if (time-ready.time >= 38 && release &&
         (leg ? end.y < origin.y+2 : Math.abs(end.y-origin.y) < 1.15)) {
       out.action = kind;
       out.side = side;
       state.ready = null;
       state.locked = true;
+      state.releaseShin=shinDepth;
     }
     if (state.locked && loaded && depth < .25 && bend < (easy?132:125)) state.locked = false;
   }

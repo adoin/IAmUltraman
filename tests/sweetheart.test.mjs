@@ -51,7 +51,7 @@ test('the play mesh has weighted limbs and a separate head beneath the hat',asyn
   const model=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
   assert.ok(glb.length<3000000);
   const nodes=model.skins[0].joints.map(i=>model.nodes[i].name);
-  for(const bone of ['Head','Torso','Pelvis',...['L','R'].flatMap(s=>['Upper','Fore','Palm','Thigh','Shin','Toe'].map(n=>n+s))])assert.ok(nodes.includes(bone));
+  for(const bone of ['Head','Torso','Pelvis',...['L','R'].flatMap(s=>['Upper','Fore','Palm','Thigh','Shin','Toe','Coat'].map(n=>n+s))])assert.ok(nodes.includes(bone));
   for(const p of model.meshes.flatMap(m=>m.primitives)){
     assert.ok('WEIGHTS_0' in p.attributes && 'JOINTS_0' in p.attributes);
     assert.ok(model.accessors[p.indices].count/3<=29000);

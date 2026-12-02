@@ -5,6 +5,7 @@ import {ARENA,CREATURES,MOVES} from './combat.js';
 import {chooseCombatTarget} from './targeting.js';
 import {DROP_COLORS} from './progression.js';
 import {Sweetheart} from './sweetheart.js';
+import {enemyTell} from './enemy-skills.js';
 import {Warden} from './warden.js';
 import {wardenLaunch,wardenHit} from './warden-effects.js';
 import {SwordArt} from './sword-art.js';
@@ -267,13 +268,21 @@ export class BattleScene {
     actor.distance = enemy.distance;
     // Recoil the visible body without moving the bounds used to aim the next hit.
     const hit=actor.reaction,age=hit?time-hit.at:Infinity;
-    const heavy=hit?.kind==='kick'||hit?.kind==='burst';
+    const heavy=['kick','burst','candyHeel','starfall'].includes(hit?.kind);
     const hold=heavy ? .064 : .042;
     const force=hit && age<.33 ? hit.power*Math.min(1,age/.032+.25)*
       Math.exp(-Math.max(0,age-hold)*11.5)*(this.reducedMotion.matches?.28:1) : 0;
     actor.visual.position.z=-force*.135;
     actor.visual.rotation.x=-force*.13;
     actor.visual.rotation.z=force*(hit?.side??0)*.085;
+    if(enemy.attack){
+      const a=enemy.attack,wind=a.phase==='windup';
+      const t=Math.min(1,a.age/(wind?a.windup:a.travel));
+      const weight=wind?t*t:1-t;
+      actor.visual.rotation.x+=(wind?-.12:.19)*weight;
+      actor.visual.rotation.z+=(a.flank??1)*(a.kind==='scythe'||a.kind==='glassDash'?.22:.065)*weight;
+      actor.visual.position.y=-.031*weight;
+    }else actor.visual.position.y=0;
     if(age>=hold || !enemy.hp)mixer.update(dt);
     if(age>=.33)actor.reaction=null;
   }
@@ -329,35 +338,20 @@ export class BattleScene {
     } else if (type==='launch') {
       wardenLaunch(this,action);
       this.kickback = .034;
-    } else if (type==='enemy-launch' && attack.kind==='shot') {
-      const creature = CREATURES[enemy.kind];
-      this.projectile(v(enemy.x,creature.height*.62,worldZ(enemy.distance)),
-        v(attack.aim,1.48,ARENA.eyeOrigin+.1),creature.color,attack.travel);
-    } else if (type==='enemy-launch' && attack.kind==='surge') {
-      this.ring(v(enemy.x,.06,worldZ(enemy.distance)),0xff8f71,attack.travel,this.battle.rangeTo(enemy)+1);
+    } else if (type==='telegraph') {
+      enemyTell(this,enemy,attack);
+    } else if(type==='boss-phase'){
+      this.lightFX.wave(v(enemy.x,.10,worldZ(enemy.distance)),v(0,1,0),CREATURES[enemy.kind].color,3.8,.70,true);
+    } else if(type==='defense' && attack?.lanes){
+      for(const x of attack.lanes)this.lightFX.wave(v(x,.11,ARENA.eyeOrigin),v(0,1,0),
+        CREATURES[enemy.kind].color,attack.kind==='boulderDrop'?2:1.12,.27,true);
+      if(event.outcome==='damage')this.kickback=.10;
+      if(event.outcome==='ward-block')this.ring(v(this.battle.eyeX,.08,ARENA.eyeOrigin),DROP_COLORS.ward,.4,2);
     } else if (type==='hit') {
       wardenHit(this,event);
       this.kickback = action.kind==='kick'?.09:.055;
-    } else if (type==='defense' && event.outcome==='damage') {
-      this.kickback = .10;
-    } else if (type==='defense' && event.outcome==='ward-block') {
-      this.ring(v(this.battle.eyeX,.08,ARENA.eyeOrigin),DROP_COLORS.ward,.4,2);
-    }
-  }
 
-  projectile(start,end,color,life) {
-    const root=new THREE.Group();
-    this.scene.add(root);
-    const core=this.mesh(new THREE.IcosahedronGeometry(.12,1),lightMaterial(color),root);
-    core.scale.z=1.7;
-    const halo=this.mesh(new THREE.SphereGeometry(.29,10,8),
-      new THREE.MeshBasicMaterial({color,transparent:true,opacity:.22,depthWrite:false,blending:THREE.AdditiveBlending}),root);
-    halo.scale.z=1.3;
-    root.position.copy(start);
-    root.quaternion.setFromUnitVectors(v(0,0,1),end.clone().sub(start).normalize());
-    this.effects.push({root,life,age:0,update:(ratio,dt)=>{
-      root.position.lerpVectors(start,end,ratio);root.rotateZ(dt*11);
-    }});
+    }
   }
 
   spark(position,color,count=19) {
@@ -418,6 +412,7 @@ export class BattleScene {
       return;
     }
     for (const enemy of this.battle.enemies) this.animateEnemy(enemy,activeDt);
+    this.sweetheart?.update(activeDt,tracking,motionView);
     const advanceEffects = this.battle.paused || this.battle.progression.draft ? 0 : dt;
     for (const effect of this.effects) {
       effect.age += advanceEffects;
@@ -471,7 +466,9 @@ export class BattleScene {
     if (this.selection) this.focusRing.position.set(this.selection.x,.045,worldZ(this.selection.distance));
     this.warden?.update(this.battle,tracking,motionView,activeDt);
     this.sword?.update(activeDt,tracking,motionView);
-    this.sweetheart?.update(activeDt,tracking,motionView);
+    const hover=this.sweetheart?.root.visible?this.sweetheart.root.position.y:0;
+    this.playerShadow.scale.setScalar(1+hover*.23);
+    this.playerShadow.material.opacity=.34-hover*.16;
     this.playerShadow.visible=playing;
     this.playerShadow.position.set(this.battle.eyeX,.024,ARENA.eyeOrigin);
     this.renderer.render(this.scene,this.camera);

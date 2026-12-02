@@ -56,7 +56,8 @@ for side,sign in [('L',-1),('R',1)]:
     specs.extend([('Upper'+side,shoulder,elbow,'Torso'),('Fore'+side,elbow,wrist,'Upper'+side),
                   ('Palm'+side,wrist,at(.98,.01,.412),'Fore'+side),
                   ('Thigh'+side,hip,knee,'Pelvis'),('Shin'+side,knee,ankle,'Thigh'+side),
-                  ('Toe'+side,ankle,at(.25,.045,.025),'Shin'+side)])
+                  ('Toe'+side,ankle,at(.25,.045,.025),'Shin'+side),
+                  ('Coat'+side,at(.41,-.015,.48),at(.67,-.03,.185),'Pelvis')])
 rig_data=bpy.data.armatures.new('Sweetheart joints')
 rig=bpy.data.objects.new('SweetheartRig',rig_data)
 bpy.context.collection.objects.link(rig)
@@ -69,24 +70,89 @@ for name,head,tail,parent in specs:
 bpy.ops.object.mode_set(mode='OBJECT')
 segments={s[0]:(Vector(s[1]),Vector(s[2])) for s in specs}
 groups={name:mesh.vertex_groups.new(name=name) for name in segments}
-for vertex in mesh.data.vertices:
+# Trace the surface rather than assigning neighboring sleeves, fingers and coat panels by X alone.
+vertices=mesh.data.vertices
+adjacent=[set() for v in vertices]
+for edge in mesh.data.edges:
+    a,b=edge.vertices
+    adjacent[a].add(b)
+    adjacent[b].add(a)
+seams={}
+for v in vertices:
+    key=tuple(round(x,5) for x in v.co)
+    if key in seams:
+        other=seams[key]
+        adjacent[v.index].add(other)
+        adjacent[other].add(v.index)
+    else:
+        seams[key]=v.index
+
+def islands(low,high):
+    remaining={v.index for v in vertices if low<=v.co.z<high}
+    while remaining:
+        stack=[remaining.pop()]
+        part=set()
+        while stack:
+            i=stack.pop()
+            part.add(i)
+            fresh=remaining & adjacent[i]
+            remaining.difference_update(fresh)
+            stack.extend(fresh)
+        yield part
+
+arms=set()
+for part in islands(.30,.602):
+    if any(abs(vertices[i].co.x)>half*.90 for i in part):
+        arms.update(part)
+coat=set()
+for part in islands(0,.46):
+    bottom=min(vertices[i].co.z for i in part)
+    if .12<bottom<.28:
+        coat.update(part)
+weights=[]
+for vertex in vertices:
     pt=vertex.co
     spread=abs(pt.x)/half
     side='L' if pt.x<0 else 'R'
+    if vertex.index in coat:
+        belt=max(0,min(1,(pt.z-.34)/.12))
+        weights.append({'Coat'+side:1-belt,'Pelvis':belt})
+        continue
+    arm=vertex.index in arms if pt.z<.602 else spread>.79-(pt.z-.45)*2.43
     if pt.z>.707:
         names=['Head']
-    elif pt.z>.37 and spread>.79-(pt.z-.45)*2.43:
+    elif arm:
         names=[part+side for part in ['Upper','Fore','Palm']]
-        if pt.z>.62 and spread<.47: names.append('Torso')
+        if pt.z>.607 and spread<.54:names.append('Torso')
     elif pt.z<.46:
         names=[part+side for part in ['Thigh','Shin','Toe']]
-        if pt.z>.38: names.append('Pelvis')
+        if pt.z>.395:names.append('Pelvis')
     else:
         names=['Pelvis','Torso']
-        if pt.z>.665: names.append('Head')
-    weights=sorted([(1/(.001+segment_distance(pt,*segments[name]))**2.4,name) for name in names],reverse=True)[:3]
-    total=sum(w for w,_ in weights)
-    for w,name in weights: groups[name].add([vertex.index],w/total,'REPLACE')
+        if pt.z>.665:names.append('Head')
+    influence={name:1/(.00065+segment_distance(pt,*segments[name]))**2.2 for name in names}
+    total=sum(influence.values())
+    weights.append({k:w/total for k,w in influence.items()})
+
+# Feather boundaries along the mesh, never across the air gap between wrist and hip.
+for _ in range(4):
+    blended=[]
+    for i,current in enumerate(weights):
+        neighbors=adjacent[i]
+        if not neighbors:
+            blended.append(current)
+            continue
+        result={name:.53*w for name,w in current.items()}
+        for j in neighbors:
+            for name,w in weights[j].items():
+                result[name]=result.get(name,0)+.47*w/len(neighbors)
+        top=sorted(result.items(),key=lambda entry:entry[1],reverse=True)[:4]
+        total=sum(w for _,w in top)
+        blended.append({k:w/total for k,w in top})
+    weights=blended
+for i,influence in enumerate(weights):
+    for name,w in influence.items():
+        if w>.00001:groups[name].add([i],w,'REPLACE')
 mod=mesh.modifiers.new('Sweetheart skin','ARMATURE')
 mod.object=rig
 mesh.parent=rig

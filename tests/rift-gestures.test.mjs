@@ -141,3 +141,22 @@ test('shifting shoulders under a still head does not trigger a dodge',()=>{
   for(const index of [11,12,13,14,15,16]) body[index].x+=.08;
   assert.equal(recognizer.update(body,170).dodge,0);
 });
+
+test('Sweetheart waits for a short lower-leg flick on either side, even after a high knee',()=>{
+  for(const [knee,ankle,side] of [[25,27,'left'],[26,28,'right']]){
+    const input=neutral(),g=new GestureRecognizer(),x=input[knee].x;
+    const sample=t=>g.update(input,t,640,480,[],false,null,'sweetheart');
+    input[knee]=point(x,.66,-.085);input[ankle]=point(x,.78,-.037);
+    sample(0);
+    input[knee]=point(x,.60,-.12);input[ankle]=point(x,.72,-.072);
+    assert.equal(sample(100).action,null);
+    input[ankle]=point(x,.71,-.111);
+    const out=sample(180);
+    assert.equal(out.action,'kick');assert.equal(out.side,side);
+    assert.equal(sample(240).action,null);
+    input[ankle]=point(x,.735,-.071);
+    assert.equal(sample(340).action,null);
+    input[ankle]=point(x,.71,-.112);
+    assert.equal(sample(430).action,'kick');
+  }
+});

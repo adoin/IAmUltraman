@@ -205,7 +205,7 @@ test('standard waves two and three allow missed attacks and slow counterplay',()
   assert.equal(battle.stats.kills,6);
 });
 
-test('mundane threats dodge, surge needs guard, and open menus freeze combat time',() => {
+test('shots and shockwaves can both be dodged or shielded, and menus freeze combat time',() => {
   const {battle} = battleOf();
   const enemy = battle.target;
   const before = battle.hp;
@@ -213,13 +213,17 @@ test('mundane threats dodge, surge needs guard, and open menus freeze combat tim
   battle.resolveAttack(enemy,{kind:'shot',aim:0,lane:0});
   assert.equal(battle.hp,before);
   assert.equal(battle.stats.dodged,1);
+  battle.resolveAttack(enemy,{kind:'surge',aim:0,lane:0});
+  assert.equal(battle.stats.dodged,2);
+  step(battle,.54);
+  const pauseAt=battle.time;
   battle.setDefense(true);
   battle.resolveAttack(enemy,{kind:'surge',aim:0,lane:0});
   assert.equal(battle.stats.blocked,1);
   assert.equal(battle.hp,before);
   battle.paused = true;
   step(battle,8);
-  assert.equal(battle.time,0);
+  assert.equal(battle.time,pauseAt);
   assert.equal(battle.act('pulse'),false);
 });
 

@@ -199,3 +199,5 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
 }
 
 #sugar-cores{color:#ffc3ed;margin-top:.45rem}#core-value{letter-spacing:.16em}.palm-controls button{border-top-color:#ffacd4}
+
+.threat[data-imminent=true]{color:#fff1c8;border-color:#ffa35e;background:#41261bea}

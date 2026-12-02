@@ -84,7 +84,7 @@ export const battle = new BattleEngine(event => {
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
   if (type==='launch' && !MOVES[action.kind].basic) audio.play(action.kind+'Launch');
   if (type==='hit') {
-    if (!MOVES[action.kind].sword && !MOVES[action.kind].gravity) audio.impact(action,critical);
+    if (!MOVES[action.kind].sword && (!MOVES[action.kind].gravity || MOVES[action.kind].basic)) audio.impact(action,critical);
     else if (action.kind!=='rain'||action.fallen%5===1) audio.play('hit');
   }
   if (['kill','telegraph','cleared'].includes(type)) audio.play(type);
@@ -270,14 +270,18 @@ function updateHUD() {
   setText($('xp-value'),progress.experience+' / '+progress.goal);
   setText($('wave'),training ? t('training') : battle.wave>WAVES.length ? `${t('endless')} · ${t('wave')} ${battle.wave}` :
     `${t('wave')} ${battle.wave} / ${WAVES.length}`);
-  setText($('enemy-name'),training ? t('trainingTarget') : target?t(target.kind):t('clear'));
+  setText($('enemy-name'),training ? t('trainingTarget') : target?t(target.kind)+(target.enraged?' · '+t('bossFrenzy'):''):t('clear'));
   $('enemy-hp').value = target ? target.hp/target.maxHp*100 : 0;
   setText($('remaining'),training?'':`${t('remaining')} ${alive}`);
   $('burn-stacks').hidden=!target?.burn;
   if(target?.burn)setText($('burn-stacks'),t('ember')+' ×'+target.burn.stacks);
   $('threat').hidden = !enemyAttacker;
   if (enemyAttacker) {
-    const warning = t(enemyAttacker.attack.kind);
+    const attack=enemyAttacker.attack;
+    const remaining=attack.phase==='windup'?attack.windup-attack.age+attack.travel:attack.travel-attack.age;
+    const imminent=remaining<=.44;
+    $('threat').dataset.imminent=String(imminent);
+    const warning=t(attack.kind)+(imminent && !['lunge','heavy','shot','surge'].includes(attack.kind)?' · '+t('evadeNow'):'');
     setText($('threat'),alive>1 ? t(enemyAttacker.kind)+' · '+warning : warning);
   }
   $('feedback').hidden = !transient || transient.until<=battle.time;

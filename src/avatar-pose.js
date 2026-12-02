@@ -41,7 +41,7 @@ export class AvatarPose {
     this.restore();this.crouch=0;
     for(const l of this.links){l.weight=0;l.missing=1;l.filtered.copy(l.rest);}
   }
-  apply(pose,dt,pace=0){
+  apply(pose,dt,pace=0,accents=null){
     this.applied=true;
     const alpha=1-Math.exp(-dt*23);
     this.crouch+=((pose?.crouch??0)-this.crouch)*alpha;
@@ -74,7 +74,7 @@ export class AvatarPose {
       if(l.weight<.001)continue;
       l.bone.parent.getWorldQuaternion(this.parent).premultiply(this.rootInv).invert();
       const stepping=(l.key.startsWith('Thigh')||l.key.startsWith('Shin')) && sample?.y<-.84;
-      l.bone.quaternion.slerp(this.parent.multiply(l.filtered),l.weight*(stepping?1-.34*pace:1));
+      l.bone.quaternion.slerp(this.parent.multiply(l.filtered),l.weight*(stepping?1-.34*pace:1)*(1-(accents?.[l.key]??0)));
     }
   }
 }

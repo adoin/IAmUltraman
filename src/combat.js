@@ -1,13 +1,13 @@
 import {CHARGE_COST,Progression,WARD_INTERVAL,FIRE,RANK_GAIN,critMultiplierAt} from './progression.js';
 
 export const CREATURES = {
-  'cinder-walker':{hp:126,speed:1.55,reach:3.1,height:3.4,color:0xff9854,attacks:['heavy','shot']},
-  'glass-skitter':{hp:44,speed:2.9,reach:2.5,height:1.22,color:0x72dffd,attacks:['lunge']},
-  'frost-skipper':{hp:63,speed:2.5,reach:2.65,height:1.36,color:0xacecf4,attacks:['shot','lunge']},
-  'reed-stalker':{hp:102,speed:2.1,reach:3.3,height:3.7,color:0xc4f875,attacks:['shot','lunge']},
-  'rust-mantis':{hp:88,speed:2.75,reach:3.2,height:2.9,color:0xff805b,attacks:['lunge','heavy']},
-  'hollow-regent':{hp:320,speed:1.28,reach:3.4,height:4.65,color:0xeb8ac9,attacks:['surge','shot','heavy']},
-  'granite-sovereign':{hp:385,speed:1.42,reach:3.65,height:4.85,color:0xffc36e,attacks:['surge','heavy','shot','surge']},
+  'cinder-walker':{hp:126,speed:1.55,reach:3.1,height:3.4,color:0xff9854,attacks:['cinderLob','heavy','shot']},
+  'glass-skitter':{hp:44,speed:2.9,reach:2.5,height:1.22,color:0x72dffd,attacks:['glassDash','lunge']},
+  'frost-skipper':{hp:63,speed:2.5,reach:2.65,height:1.36,color:0xacecf4,attacks:['frostFan','lunge','shot']},
+  'reed-stalker':{hp:102,speed:2.1,reach:3.3,height:3.7,color:0xc4f875,attacks:['thornBolt','lunge','shot']},
+  'rust-mantis':{hp:88,speed:2.75,reach:3.2,height:2.9,color:0xff805b,attacks:['scythe','lunge','heavy']},
+  'hollow-regent':{hp:475,speed:1.58,reach:3.4,height:4.65,color:0xeb8ac9,attacks:['mirrorClamp','surge','prismFork'],frenzy:['prismFork','mirrorClamp','surge','mirrorClamp']},
+  'granite-sovereign':{hp:590,speed:1.64,reach:3.65,height:4.85,color:0xffc36e,attacks:['faultLine','boulderDrop','heavy','surge'],frenzy:['boulderDrop','faultLine','surge','faultLine']},
 };
 
 export const WAVES = [
@@ -21,8 +21,8 @@ export const WAVES = [
 
 export const PALM_MOVES=['lift','push','gather','starfall'];
 export const MOVES = {
-  candyFist:{gravity:true,basic:true,damage:20,release:.08,impact:.28,end:.40,reach:20,color:0xffa9ce},
-  candyHeel:{gravity:true,basic:true,damage:30,release:.11,impact:.36,end:.51,reach:20,color:0xf3b6ff},
+  candyFist:{gravity:true,basic:true,damage:20,release:.19,impact:.37,end:.45,reach:20,color:0xffa9ce},
+  candyHeel:{gravity:true,basic:true,damage:30,release:.25,impact:.49,end:.58,reach:20,color:0xf3b6ff},
   lift:{gravity:true,damage:32,impact:.18,end:.42,cooldown:.83,reach:Infinity,color:0xffb3dd},
   push:{gravity:true,damage:36,impact:.19,end:.44,cooldown:.85,reach:Infinity,color:0xd6b1ff},
   gather:{gravity:true,damage:26,impact:.26,end:.55,cooldown:1.45,reach:Infinity,color:0xff86bd},
@@ -48,10 +48,19 @@ export function heroMove(hero,kind) {
 }
 
 export const ATTACKS = {
-  lunge:{windup:.48,travel:.28,damage:12,dodge:true},
-  heavy:{windup:.64,travel:.27,damage:19,dodge:true},
-  shot:{windup:.63,travel:.55,damage:14,dodge:true},
-  surge:{windup:.88,travel:.38,damage:24,dodge:false},
+  lunge:{windup:.49,travel:.28,damage:12,width:.92,form:'rush'},
+  heavy:{windup:.64,travel:.27,damage:19,width:1.15,form:'smash'},
+  shot:{windup:.60,travel:.48,damage:14,width:.76,reach:12,form:'bolt'},
+  surge:{windup:.84,travel:.42,damage:24,width:Infinity,reach:15,form:'wave'},
+  cinderLob:{windup:.70,travel:.48,damage:17,width:1.10,reach:15,form:'lob'},
+  glassDash:{windup:.64,travel:.38,damage:15,width:.77,reach:10,form:'rush'},
+  frostFan:{windup:.68,travel:.42,damage:16,width:.62,reach:15,form:'fan'},
+  thornBolt:{windup:.57,travel:.38,damage:17,width:.66,reach:16,form:'bolt'},
+  scythe:{windup:.62,travel:.35,damage:20,width:1.28,reach:7,form:'slash'},
+  mirrorClamp:{windup:.79,travel:.44,damage:24,width:1.12,reach:18,form:'pincer'},
+  prismFork:{windup:.84,travel:.33,damage:26,width:.83,reach:18,form:'beam'},
+  faultLine:{windup:.76,travel:.49,damage:25,width:1.04,reach:18,form:'fault'},
+  boulderDrop:{windup:.84,travel:.45,damage:29,width:1.46,reach:18,form:'fall'},
 };
 const EARLY_WAVES = {
   2:{spacing:1.85,health:.76,speed:.78,windup:1.28,damage:.7,recovery:.92},
@@ -101,6 +110,7 @@ export class BattleEngine {
     this.cooldowns = {};
     this.breakUntil = null;
     this.threatReadyAt = 0;
+    this.lastEnemyImpact = -Infinity;
     this.status = 'ready';
     this.paused = false;
     this.stats = {kills:0,hits:0,blocked:0,dodged:0};
@@ -146,7 +156,7 @@ export class BattleEngine {
       return {id:`${this.wave}-${index}`,kind,lane,
         x:clamp(this.player.x+lane,-ARENA.halfWidth,ARENA.halfWidth),
         distance:offset,hp:maxHp,maxHp,burn:null,
-        attack:null,pattern:0,arrivalAt,readyAt:arrivalAt+.8+index*.7,staggerUntil:0,deadAt:null};
+        attack:null,pattern:0,enraged:false,pressure:0,retaliate:false,arrivalAt,readyAt:arrivalAt+.8+index*.7,staggerUntil:0,deadAt:null};
     });
     this.onEvent({type:'wave',wave:this.wave});
   }
@@ -321,15 +331,16 @@ export class BattleEngine {
       kind!=='lift' && Math.hypot(e.x-x,e.distance-distance)<=radius));
     if(kind!=='starfall')this.cores=Math.min(3,this.cores+1);
     for(const [i,enemy] of group.entries()){
-      enemy.attack=null;
-      const boss=CREATURES[enemy.kind].height>=4.5;
-      if(kind==='lift' && !boss){
+      const boss=!!CREATURES[enemy.kind].frenzy;
+      const resists=enemy.retaliate || enemy.attack?.braced;
+      if(!resists)enemy.attack=null;
+      if(kind==='lift' && !boss && !resists){
         const duration=1.45+(ranks.sugarOrbit??0)*.22;
         enemy.lift={at:this.time,end:this.time+duration};
         enemy.staggerUntil=this.time+duration;
       }
       if(kind==='starfall')enemy.lift=null;
-      if(kind==='push' || kind==='gather'){
+      if(!resists && (kind==='push' || kind==='gather')){
         const offset=group.length>1?(i-(group.length-1)/2)*.55:0;
         const dest=kind==='push'?(enemy===target?endX:enemy.x+action.direction*1.2):x+offset;
         enemy.slide={at:this.time,x:enemy.x,z:enemy.distance,toX:clamp(dest,-ARENA.halfWidth,ARENA.halfWidth),
@@ -374,12 +385,22 @@ export class BattleEngine {
       enemy.distance += enemy.distance/length*push;
     }
     const smallInterrupt = CREATURES[enemy.kind].height<1.7 && damage>=22;
-    const forceBreak=!!(basic && ranks.force && enemy.hp && enemy.attack?.phase==='windup');
-    if (enemy.attack && (kind==='cleave' || enemy.attack.phase==='windup' &&
+    const canInterrupt=!enemy.attack?.braced;
+    const forceBreak=!!(canInterrupt && basic && ranks.force && enemy.hp && enemy.attack?.phase==='windup');
+    if (canInterrupt && enemy.attack && (kind==='cleave' || enemy.attack.phase==='windup' &&
         (smallInterrupt || (basic && ranks.force) || kind==='kick' || kind==='sweep' || kind==='lance' || !enemy.hp))) {
       enemy.attack = null;
       enemy.readyAt = this.time + .75;
       this.onEvent({type:'interrupt',enemy});
+    }
+    if(enemy.hp && !enemy.attack?.braced){
+      // A multi-target spell or a hundred-blade volley counts once on each creature.
+      action.pressured??=new Set();
+      if(!action.pressured.has(enemy)){
+        action.pressured.add(enemy);
+        enemy.pressure=(enemy.pressure??0)+1;
+        if(enemy.pressure>=(CREATURES[enemy.kind].frenzy?2:3))enemy.retaliate=true;
+      }
     }
     this.stats.hits++;
     this.onEvent({type:'hit',action,enemy,damage,critical,impactAt,forceBreak});
@@ -540,6 +561,10 @@ export class BattleEngine {
   updateEnemy(enemy,dt,formation) {
     if (enemy.hp<=0) return;
     const type = CREATURES[enemy.kind];
+    if(type.frenzy && !enemy.enraged && enemy.hp<=enemy.maxHp*.5){
+      enemy.enraged=true;enemy.pattern=0;
+      this.onEvent({type:'boss-phase',enemy});
+    }
     const attack = enemy.attack;
     if (attack) {
       attack.age += dt;
@@ -549,32 +574,54 @@ export class BattleEngine {
         this.onEvent({type:'enemy-launch',enemy,attack});
       }
       if (attack.phase === 'travel') {
+        if(attack.kind==='glassDash' || attack.kind==='scythe'){
+          const t=clamp(attack.age/attack.travel,0,1);
+          const curve=attack.kind==='glassDash'?Math.sin(t*Math.PI)*attack.flank*.78:0;
+          enemy.x=clamp(attack.fromX+(attack.aim-attack.fromX)*t+curve,-ARENA.halfWidth,ARENA.halfWidth);
+          enemy.distance=attack.fromDepth+(ARENA.clearance-attack.fromDepth)*t;
+        }
         if (attack.kind === 'lunge') enemy.distance = Math.max(ARENA.clearance,enemy.distance-dt*4.2);
         if (attack.age >= attack.travel) this.resolveAttack(enemy,attack);
       }
       return;
     }
-    if (this.time<enemy.staggerUntil || this.time<enemy.arrivalAt) return;
+    if (this.time<enemy.arrivalAt || this.time<(enemy.lift?.end??0) || (!enemy.retaliate && this.time<enemy.staggerUntil)) return;
     const pacing = this.earlyPacing;
     const gap = enemy.distance;
-    const weave = enemy.kind==='glass-skitter' && gap>type.reach ?
-      Math.sin(this.time*2.6+enemy.distance*.8)*1.1 : 0;
+    const ranged=enemy.kind==='frost-skipper'||enemy.kind==='reed-stalker';
+    const wave=Math.sin(this.time*(ranged?1.6:2.6)+enemy.pattern+enemy.lane);
+    const weave=ranged?wave*.88:enemy.kind==='glass-skitter'&&gap>type.reach?wave*1.1:0;
     const lane = formation ? clamp(enemy.lane*.58,-1.85,1.85) : 0;
     const desiredX = clamp(this.player.x+lane+weave,-ARENA.halfWidth,ARENA.halfWidth);
     enemy.x += clamp(desiredX-enemy.x,-1.95*dt,1.95*dt);
     const lateralGap = enemy.x-this.player.x;
     const stopDepth = Math.max(ARENA.clearance,Math.sqrt(Math.max(0,(type.reach-.2)**2-lateralGap**2)));
-    const next = type.attacks[enemy.pattern%type.attacks.length];
-    const reach = next==='shot'||next==='surge' ? 11 : Math.max(3.16,type.reach);
+    const rotation=enemy.enraged?type.frenzy:type.attacks;
+    const planned=rotation[enemy.pattern%rotation.length];
+    const next=enemy.retaliate && this.rangeTo(enemy)>(ATTACKS[planned].reach??type.reach)?rotation[0]:planned;
+    const reach=ATTACKS[next].reach??Math.max(3.16,type.reach);
     if (this.time >= enemy.readyAt && this.time >= this.threatReadyAt && this.rangeTo(enemy) <= reach &&
         !this.enemies.some(other => other.attack)) {
       const spec = ATTACKS[next];
       enemy.pattern++;
-      const speed = this.difficulty==='intense' ? .87 : pacing?.windup??1;
-      enemy.attack = {kind:next,phase:'windup',age:0,windup:spec.windup*speed,travel:spec.travel,
-        aim:this.player.x,lane:this.player.lane};
+      const speed=(this.difficulty==='intense'?.91:pacing?.windup??1)*(enemy.enraged?.87:1);
+      const aim=this.player.x,flank=aim>1?-1:aim<-1?1:enemy.pattern%2?1:-1;
+      const lanes=[aim];
+      if(next==='frostFan'||next==='prismFork'){
+        const offset=next==='frostFan'?2.05:2.55;
+        for(const sign of (next==='frostFan'?[-1,1]:[flank])){
+          const x=aim+offset*sign;
+          if(Math.abs(x)<=ARENA.halfWidth)lanes.push(x);
+        }
+      }
+      const windup=Math.max(spec.windup*speed,this.lastEnemyImpact+1.28-this.time-spec.travel);
+      enemy.attack={kind:next,phase:'windup',age:0,windup,travel:spec.travel,
+        aim,lanes,lane:this.player.lane,fromX:enemy.x,fromDepth:enemy.distance,flank,braced:enemy.retaliate};
+      enemy.retaliate=false;enemy.pressure=0;
       this.threatReadyAt = this.time+Math.max(.49,(this.difficulty==='intense'?.67:.86)-this.wave*.045);
       this.onEvent({type:'telegraph',enemy,attack:enemy.attack});
+    } else if(ranged && gap<4.4 && this.time<enemy.readyAt){
+      enemy.distance=Math.min(4.4,gap+dt*type.speed*.78);
     } else if (gap > stopDepth) {
       enemy.distance = Math.max(stopDepth,enemy.distance-dt*type.speed*(this.difficulty==='intense' ? 1.17 : pacing?.speed??1));
     }
@@ -588,10 +635,10 @@ export class BattleEngine {
       outcome='reflected';
       this.stats.blocked++;
       this.strike({kind:'counter',target:enemy},enemy,spec.damage);
-    } else if (spec.dodge && this.dodging) {
+    } else if (this.dodging) {
       this.stats.dodged++;
       outcome = 'dodge';
-    } else if (spec.dodge && Number.isFinite(attack.aim) && Math.abs(this.player.x-attack.aim)>=.92) {
+    } else if (Number.isFinite(attack.aim) && (attack.lanes??[attack.aim]).every(x=>Math.abs(this.player.x-x)>=spec.width)) {
       outcome = 'lane-clear';
     } else if (this.time<this.hurtUntil) {
       outcome = 'protected';
@@ -623,10 +670,11 @@ export class BattleEngine {
       outcome = 'practice';
     }
     enemy.attack = null;
-    enemy.readyAt = this.time + (this.difficulty === 'intense' ? .62 : .96);
+    enemy.readyAt = this.time + (enemy.enraged?.40:this.difficulty==='intense'?.60:.84);
     const recovery = pacing?.recovery??(this.enemies.length>1 ? (this.difficulty==='intense'?.32:.62) : 0);
     this.threatReadyAt = Math.max(this.threatReadyAt,this.time+recovery,this.hurtUntil);
-    this.onEvent({type:'defense',outcome,enemy});
+    this.lastEnemyImpact=this.time;
+    this.onEvent({type:'defense',outcome,enemy,attack});
     if (!this.hp) this.finish('down');
   }
 }

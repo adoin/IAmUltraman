@@ -32,7 +32,8 @@ const palmPoses={
 };
 export const PALM_TRAINING=[
   ...['lift','push','gather','starfall'].map((id,i)=>({id,title:id,hint:id+'Help',keys:String(i+1),distance:6})),
-  {...TRAINING_STEPS[0],id:'candyFist'},{...TRAINING_STEPS[1],id:'candyHeel'},TRAINING_STEPS[3],
+  {...TRAINING_STEPS[0],id:'candyFist',title:'candyFist',hint:'stoneFistHelp'},
+  {...TRAINING_STEPS[1],id:'candyHeel',title:'candyHeel',hint:'stoneKickHelp'},TRAINING_STEPS[3],
 ];
 const swordPoses={
   sweep:[[44,41],[79,43]],cleave:[[69,14],[70,58]],

@@ -16,6 +16,7 @@ const toneByEvent = {
 };
 // Start pitch, low-end tail, decay, and the center frequency of the contact transient.
 const contacts={
+  candyFist:[185,63,.15,2050],candyHeel:[130,42,.23,1320],
   punch:[150,58,.13,1450],kick:[108,39,.21,760],pulse:[265,67,.22,1190],
   lance:[490,105,.19,3100],burst:[115,34,.37,680],chain:[385,120,.16,2350],
 };

@@ -37,4 +37,4 @@ blender -b -t 4 --factory-startup --disable-autoexec --python-exit-code 1 \
 
 ## 魔女甜心
 
-建模使用定稿的[正面](concepts/sweetheart-front.png)与[背面](concepts/sweetheart-back.png)。[Tripo 原始网格](https://studio.tripo3d.com/workspace/generate/19423209-9992-4dc9-86f3-bbc6226c6b9e)保留在工作台。以 Blender 后台运行 `art/rig_sweetheart.py -- <Tripo.glb> 90`，生成带身体和四肢骨骼的网页模型。背后的三颗星糖由游戏单独绘制，随控制命中与星落消耗更新。
+建模使用定稿的[正面](concepts/sweetheart-front.png)与[背面](concepts/sweetheart-back.png)。[Tripo 原始网格](https://studio.tripo3d.com/workspace/generate/19423209-9992-4dc9-86f3-bbc6226c6b9e)保留在工作台。以 Blender 后台运行 `art/rig_sweetheart.py -- <Tripo.glb> 90`，生成带身体和四肢骨骼的网页模型。背后的三颗星糖由游戏单独绘制，随控制命中与星落消耗更新。袖口、手指与两片外裙按网格连通性分配权重，裙片有独立骨骼。
