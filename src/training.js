@@ -18,6 +18,8 @@ const neutral = {
   ankles:[[34,95],[62,95]],
 };
 export const SWORD_TRAINING=[
+  {id:'fistBlade',title:'fistBlade',hint:'fistBladeHelp',keys:'Z / X',distance:6},
+  {id:'heelBlade',title:'heelBlade',hint:'heelBladeHelp',keys:'C / V',distance:6},
   {id:'sweep',title:'sweep',hint:'sweepHelp',keys:'1',distance:6},
   {id:'cleave',title:'cleave',hint:'cleaveHelp',keys:'2',distance:6},
   {id:'counter',title:'counter',hint:'counterHelp',keys:'3',distance:5},
@@ -36,6 +38,8 @@ const handSeals = {
 };
 
 export function drawTrainingPose(canvas,kind,release) {
+  if(kind==='fistBlade')kind='punch';
+  if(kind==='heelBlade')kind='kick';
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const pose = {...neutral};

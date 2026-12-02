@@ -1,29 +1,33 @@
-export const UPGRADES = ['ember','precision','flow','reservoir','force','tempo','aegis'];
+const common=['ember','precision','force'];
+export const UPGRADES = {
+  warden:[...common,'fastCharge','extraCell','aegis'],
+  saint:[...common,'swordEdge','swordRain','tempo'],
+};
 export const DRAFT_TIME = 10;
 export const WARD_INTERVAL = 12;
 export const DROP_TIME = .78;
-export const DROP_COLORS = {experience:0xc68bff,ward:0x78ead8,flow:0x73aaff,mana:0x55dcff,repair:0xfcb08c};
-export const MANA_COST = {pulse:12,lance:24,burst:21,chain:18,cleave:10,counter:6};
+export const DROP_COLORS = {experience:0xc68bff,ward:0x78ead8,coil:0xffbc62,cell:0xffe29c,repair:0xfcb08c};
+export const CHARGE_COST = {pulse:1,lance:2,burst:2,chain:1};
 
 export class Progression {
-  constructor(emit,random) {
+  constructor(emit,random,hero='warden') {
     this.emit = emit;
     this.random = random;
     this.level = 1;
     this.experience = 0;
-    this.ranks = Object.fromEntries(UPGRADES.map(key=>[key,0]));
+    this.hero=hero;
+    this.ranks = Object.fromEntries(UPGRADES[hero].map(key=>[key,0]));
     this.draft = null;
     this.drops = [];
-    this.mana = this.maxMana;
-    this.regenBonus = 0;
+    this.capacitor=hero==='warden'?{stored:3,bonusRate:0}:null;
     this.barrier = 0;
     this.wardAt = WARD_INTERVAL;
   }
 
   get goal() { return 22+(this.level-1)*14; }
-  get maxMana() { return 100+this.ranks.reservoir*18; }
-  get regen() { return 9+this.ranks.flow*1.8+this.regenBonus; }
-  get maxShield() { return 100+this.ranks.aegis*12; }
+  get maxCharge() { return this.capacitor?3+this.ranks.extraCell:0; }
+  get chargeRate() { return this.capacitor ? .8*(1+this.ranks.fastCharge*.25)+this.capacitor.bonusRate : 0; }
+  get blockCost() { return 1/(1+(this.ranks.aegis??0)*.25); }
   get critChance() { return 1-.87**this.ranks.precision; }
 
   gainExperience(amount) {
@@ -31,7 +35,7 @@ export class Progression {
     if (this.draft || this.experience<this.goal) return;
     this.experience -= this.goal;
     this.level++;
-    const pool = [...UPGRADES];
+    const pool = [...UPGRADES[this.hero]];
     const options = Array.from({length:3},()=>pool.splice(Math.floor(this.random()*pool.length),1)[0]);
     this.draft = {id:this.level,options,remaining:DRAFT_TIME};
     this.emit({type:'upgrade-open'});
@@ -41,7 +45,7 @@ export class Progression {
     const key = this.draft?.options[index];
     if (!key) return false;
     this.ranks[key]++;
-    if (key==='reservoir') this.mana = Math.min(this.maxMana,this.mana+18);
+    if (key==='extraCell') this.capacitor.stored = Math.min(this.maxCharge,this.capacitor.stored+1);
     this.draft = null;
     this.emit({type:'upgrade',key,rank:this.ranks[key],source});
     return true;
@@ -61,7 +65,10 @@ export class Progression {
   kill(enemy,time) {
     this.drop('experience',time,enemy.x,enemy.distance,10+Math.ceil(enemy.maxHp/9));
     const choice = this.random();
-    if (choice<.36) this.drop(choice<.12?'flow':choice<.24?'mana':'repair',time,enemy.x+.35,enemy.distance);
+    if (choice<.36) {
+      const kind=this.capacitor?(choice<.12?'coil':choice<.24?'cell':'repair'):(choice<.12?'ward':'repair');
+      this.drop(kind,time,enemy.x+.35,enemy.distance);
+    }
   }
 
   collect(time,heal) {
@@ -70,8 +77,8 @@ export class Progression {
     while (!this.draft && this.drops[0]?.readyAt<=time) {
       const item = this.drops.shift();
       if (item.kind==='ward') this.barrier++;
-      if (item.kind==='flow') this.regenBonus += .8;
-      if (item.kind==='mana') this.mana = Math.min(this.maxMana,this.mana+28);
+      if (item.kind==='coil' && this.capacitor) this.capacitor.bonusRate += .08;
+      if (item.kind==='cell' && this.capacitor) this.capacitor.stored = Math.min(this.maxCharge,this.capacitor.stored+1);
       if (item.kind==='repair') heal(16);
       this.emit({type:'pickup',item});
       if (item.kind==='experience') this.gainExperience(item.value);

@@ -312,6 +312,21 @@ try {
     await motion.locator('#training-card[data-step="'+id+'"]').waitFor();
     console.log('PASS sword motion reached',id);
   };
+  await step('fistBlade');
+  const fistFrame=await motion.evaluate(()=>{
+    Object.assign(window.motionFixture[15],{x:.37,y:.37,z:-.01});
+    return window.motionFrames;
+  });
+  await motion.waitForFunction(n=>window.motionFrames>=n+3,fistFrame);
+  await motion.evaluate(()=>Object.assign(window.motionFixture[15],{x:.30,y:.46,z:-.10}));
+  await step('heelBlade');
+  const heelFrame=await motion.evaluate(()=>{
+    Object.assign(window.motionFixture[26],{x:.56,y:.65,z:-.067});
+    Object.assign(window.motionFixture[28],{x:.57,y:.78,z:-.024});
+    return window.motionFrames;
+  });
+  await motion.waitForFunction(n=>window.motionFrames>=n+3,heelFrame);
+  await motion.evaluate(()=>Object.assign(window.motionFixture[28],{x:.57,y:.70,z:-.086}));
   await step('sweep');
   await poseSword([[.49,.38],[.68,.48]],[-1,0]);
   await poseSword([[.29,.38],[.68,.48]],[-1,0]);

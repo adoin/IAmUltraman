@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BattleEngine,WAVES} from '../src/combat.js';
-import {DRAFT_TIME,DROP_TIME,WARD_INTERVAL,MANA_COST} from '../src/progression.js';
+import {DRAFT_TIME,DROP_TIME,WARD_INTERVAL,CHARGE_COST,UPGRADES} from '../src/progression.js';
 import {UpgradeGestureHold,UPGRADE_GESTURES} from '../src/upgrade-gestures.js';
 
 const setup = (random=()=>.9) => {
@@ -48,13 +48,49 @@ test('manual choices can repeatedly stack after any number of levels',()=>{
   assert.equal(progress.level,126);
 });
 
-test('burn deals timed damage, critical hits multiply damage and spent mana recovers',()=>{
+test('capacitor spends whole cells, recharges during combat and stops during drafts',()=>{
+  const {battle,progress}=setup();
+  assert.equal(progress.maxCharge,3);
+  assert.ok(battle.act('burst','right',true));assert.equal(progress.capacitor.stored,1);
+  battle.update(.81);const partial=progress.capacitor.stored;
+  assert.ok(partial>1 && partial<2);assert.equal(battle.act('lance'),false);
+  assert.equal(progress.capacitor.stored,partial);
+  progress.gainExperience(progress.goal);battle.update(.3);
+  assert.equal(progress.capacitor.stored,partial);
+  progress.choose(0);battle.update(.5);assert.ok(battle.act('lance'));
+  progress.draft={options:['fastCharge','extraCell','force']};progress.choose(0);
+  assert.equal(progress.chargeRate,1);
+  const before=progress.capacitor.stored;
+  progress.draft={options:['fastCharge','extraCell','force']};progress.choose(1);
+  assert.equal(progress.maxCharge,4);assert.equal(progress.capacitor.stored,before+1);
+  battle.update(20);assert.equal(progress.capacitor.stored,4);
+});
+
+test('Sword Saint has no capacitor, charge loot or Warden-only draft choices',()=>{
+  const b=new BattleEngine(()=>{},{random:()=>.17});b.hero='saint';b.start();
+  const p=b.progression;
+  assert.equal(p.capacitor,null);assert.equal(p.maxCharge,0);
+  for(const k of ['fastCharge','extraCell','aegis'])assert.ok(!UPGRADES.saint.includes(k));
+  p.kill(b.target,b.time);assert.ok(p.drops.every(d=>!['cell','coil'].includes(d.kind)));
+  p.gainExperience(p.goal);assert.ok(p.draft.options.every(k=>UPGRADES.saint.includes(k)));
+});
+
+test('Warden blocks draw from the same cells and leave basic attacks available at zero charge',()=>{
+  const {battle,enemy,progress}=setup();
+  progress.capacitor.stored=1;battle.setDefense(true);
+  battle.resolveAttack(enemy,{kind:'surge'});
+  assert.equal(battle.hp,100);assert.equal(progress.capacitor.stored,0);
+  assert.equal(battle.guard,false);assert.equal(battle.act('pulse'),false);
+  assert.ok(battle.act('punch'));
+});
+
+test('burn deals timed damage, critical hits multiply damage and spent cells recharge',()=>{
   const {battle,enemy,progress,events}=setup(()=>0);
   progress.ranks.ember = 2;
   progress.ranks.precision = 1;
   const initial=enemy.hp;
   assert.equal(battle.act('pulse','right',true),true);
-  assert.equal(progress.mana,100-MANA_COST.pulse);
+  assert.equal(progress.capacitor.stored,3-CHARGE_COST.pulse);
   battle.update(.45);
   const hit=events.find(event=>event.type==='hit');
   assert.equal(hit.critical,true);
@@ -62,7 +98,7 @@ test('burn deals timed damage, critical hits multiply damage and spent mana reco
   assert.equal(enemy.hp,initial-hit.damage);
   battle.update(.51);
   assert.equal(enemy.hp,initial-hit.damage-4);
-  assert.ok(progress.mana>100-MANA_COST.pulse);
+  assert.ok(progress.capacitor.stored>3-CHARGE_COST.pulse);
   assert.ok(events.some(event=>event.type==='burn'));
 });
 
@@ -84,9 +120,9 @@ test('damage resets ward timing, wards stack, and remote drops require no travel
   assert.equal(progress.barrier,1);
   assert.equal(battle.hp,hurt);
   assert.equal(events.at(-1).outcome,'ward-block');
-  for(let count=0;count<150;count++) progress.drop('flow',battle.time,2500,-2500);
+  for(let count=0;count<150;count++) progress.drop('coil',battle.time,2500,-2500);
   battle.update(DROP_TIME+.01);
-  assert.ok(Math.abs(progress.regenBonus-120)<1e-6);
+  assert.ok(Math.abs(progress.capacitor.bonusRate-12)<1e-6);
   assert.equal(progress.drops.length,0);
 });
 

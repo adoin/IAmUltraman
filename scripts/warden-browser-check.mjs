@@ -32,6 +32,7 @@ export async function checkWardenImpact(browser,url,artifacts) {
     for(const [kind,key] of [['punch','z'],['kick','v'],['pulse','1'],['lance','2'],['burst','3'],['chain','4']]){
       await page.evaluate(()=>{window.wardenCheck.battle.enemies[0].distance=3.1;});
       await page.mouse.move(20,180);
+      await page.waitForFunction(kind=>document.querySelector('[data-action="'+kind+'"]').getAttribute('aria-disabled')!=='true',kind);
       await page.keyboard.press(key);
       await page.waitForFunction(kind=>{
         const {battle,hits}=window.wardenCheck,hit=hits.find(e=>e.move===kind);

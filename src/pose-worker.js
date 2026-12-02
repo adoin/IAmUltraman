@@ -45,8 +45,11 @@ self.onmessage=async({data})=>{
     try{const start=performance.now();const result=model.detectForVideo(data.bitmap,data.time);const ms=performance.now()-start;
       // Software WebGL can be much slower than the CPU on machines without usable graphics acceleration.
       if(delegate==='GPU'&&ms>300){try{await model.setOptions({baseOptions:{delegate:'CPU'}});delegate='CPU';}catch{/* Keep the working GPU graph if fallback is unavailable. */}}
-      const handPoints=data.sword && hands && result.landmarks.length ?
-        hands.recognizeForVideo(data.bitmap,data.time).landmarks : [];
+      let handPoints=[];
+      if(data.sword && hands && result.landmarks.length){
+        try{handPoints=hands.recognizeForVideo(data.bitmap,data.time).landmarks;}
+        catch(error){hands=null;self.postMessage({type:'hands-error',detail:String(error)});}
+      }
       self.postMessage({type:'result',points:result.landmarks[0]||null,worldPoints:result.worldLandmarks?.[0]??null,
         handPoints,time:data.time,epoch:data.epoch,ms,delegate,width:data.bitmap.width,height:data.bitmap.height});}
     catch(error){self.postMessage({type:'frame-error',epoch:data.epoch,detail:String(error)});}

@@ -1,4 +1,4 @@
-import {MANA_COST,Progression,WARD_INTERVAL} from './progression.js';
+import {CHARGE_COST,Progression,WARD_INTERVAL} from './progression.js';
 
 export const CREATURES = {
   'cinder-walker':{hp:126,speed:1.55,reach:3.1,height:3.4,color:0xff9854,attacks:['heavy','shot']},
@@ -22,16 +22,22 @@ export const WAVES = [
 export const MOVES = {
   punch:{damage:24,reach:3.9,impact:.15,end:.34,stagger:.28},
   kick:{damage:37,reach:4.8,impact:.25,end:.62,stagger:.65},
-  pulse:{damage:46,impact:.43,release:.11,end:.58,cooldown:2.3,reach:20,color:0x7fffd4},
-  lance:{damage:76,impact:.49,release:.12,end:.67,cooldown:4.9,reach:27,color:0x99b8ff},
-  burst:{damage:50,impact:.62,release:.13,end:.8,cooldown:6,reach:22,radius:3.8,color:0xffa86a},
-  chain:{damage:38,impact:.49,release:.13,end:.67,cooldown:4.4,reach:24,radius:5.2,color:0xe3a1ff},
+  pulse:{damage:46,impact:.43,release:.11,end:.58,reach:20,color:0x7fffd4},
+  lance:{damage:76,impact:.49,release:.12,end:.67,reach:27,color:0x99b8ff},
+  burst:{damage:50,impact:.62,release:.13,end:.8,reach:22,radius:3.8,color:0xffa86a},
+  chain:{damage:38,impact:.49,release:.13,end:.67,reach:24,radius:5.2,color:0xe3a1ff},
+  fistBlade:{sword:true,basic:true,damage:21,release:.085,impact:.30,end:.42,reach:18,stagger:.18,color:0x9af5e5},
+  heelBlade:{sword:true,basic:true,damage:29,release:.15,impact:.40,end:.55,reach:18,stagger:.30,color:0xc1eaff},
   sweep:{sword:true,damage:38,impact:.18,end:.45,cooldown:.78,reach:Infinity,stagger:.48,color:0xb5f5ef},
   cleave:{sword:true,damage:58,impact:.28,end:.58,cooldown:1.65,reach:Infinity,radius:3,stagger:1.45,color:0xd9faff},
   counter:{sword:true,damage:0,impact:0,end:.28,cooldown:2.3,reach:Infinity,color:0xa9eee2},
   rain:{sword:true,damage:7,impact:.3,end:.85,cooldown:5,reach:Infinity,stagger:.20,color:0xffdb80},
 };
 export const SWORD_MOVES = ['sweep','cleave','counter','rain'];
+export function heroMove(hero,kind) {
+  if(hero!=='saint')return kind;
+  return kind==='punch'?'fistBlade':kind==='kick'?'heelBlade':kind;
+}
 
 export const ATTACKS = {
   lunge:{windup:.48,travel:.28,damage:12,dodge:true},
@@ -62,11 +68,10 @@ export class BattleEngine {
 
   reset() {
     this.training = false;
-    this.progression = new Progression(this.onEvent,this.random);
+    this.progression = new Progression(this.onEvent,this.random,this.hero);
     this.time = 0;
     this.wave = 0;
     this.hp = 100;
-    this.energy = 100;
     this.player = {lane:0,x:0};
     this.destinationX=0;
     this.lateralSpeed=0;
@@ -110,8 +115,7 @@ export class BattleEngine {
     this.guardReadyAt = this.time;
     this.dodgeDirection = 0;
     this.dodgeReadyAt = this.time;
-    this.energy = this.progression.maxShield;
-    this.progression.mana = this.progression.maxMana;
+    if(this.progression.capacitor)this.progression.capacitor.stored=this.progression.maxCharge;
     this.counterUntil = 0;
   }
 
@@ -202,8 +206,8 @@ export class BattleEngine {
   }
 
   setDefense(held) {
-    if (!this.active) return;
-    if (held && !this.guardHeld && this.energy >= 16 && this.time >= this.guardReadyAt) {
+    if (!this.active || !this.progression.capacitor) return;
+    if (held && !this.guardHeld && this.progression.capacitor.stored>=this.progression.blockCost && this.time>=this.guardReadyAt) {
       if (this.action) this.guardQueued = true;
       else this.guard = true;
     }
@@ -221,6 +225,7 @@ export class BattleEngine {
   }
 
   act(kind,side = 'right',prepared = false,{target=this.target,point=null,contact=null} = {}) {
+    kind=heroMove(this.hero,kind);
     const move = MOVES[kind];
     if (!this.active || !move || Boolean(move.sword)!==(this.hero==='saint') ||
         (this.action && kind!=='counter') || this.cooldown(kind) ||
@@ -228,15 +233,18 @@ export class BattleEngine {
     if (kind==='rain' && this.intent<1) return false;
     if (move.sword && !target) target=this.target;
     if (target && (!this.enemies.includes(target) || target.hp<=0)) return false;
-    const cost = MANA_COST[kind]??0;
-    if (cost>this.progression.mana) {
-      this.onEvent({type:'mana-short'});
-      return false;
+    const cost=CHARGE_COST[kind];
+    if(cost){
+      const capacitor=this.progression.capacitor;
+      if(capacitor.stored<cost){
+        this.onEvent({type:'charge-short'});
+        return false;
+      }
+      capacitor.stored-=cost;
     }
-    this.progression.mana -= cost;
     this.dropGuard();
-    const windup = move.cooldown && !move.sword && !prepared ? .24 : 0;
-    this.cooldowns[kind] = this.time+(move.cooldown??0)/(1+this.progression.ranks.tempo*.12);
+    const windup = cost && !prepared ? .12 : 0;
+    if(move.cooldown)this.cooldowns[kind] = this.time+move.cooldown/(1+(this.progression.ranks.tempo??0)*.12);
     const impact = prepared && melee(kind) ? .035 : move.impact;
     const action = {kind,side,target,point,contact,prepared,impact,age:0,windup,hit:false,released:false};
     if (kind==='counter') {
@@ -282,14 +290,15 @@ export class BattleEngine {
     const {kind}=action;
     const move=MOVES[kind];
     const impactAt={x:enemy.x,distance:enemy.distance};
-    if (this.hero==='saint') this.intent=Math.min(10,this.intent+1);
+    if (this.hero==='saint' && kind!=='rain') this.intent=Math.min(10,this.intent+1);
     if (this.training) {
       this.onEvent({type:'hit',action,enemy,damage:baseDamage,critical:false});
       return;
     }
     const ranks = this.progression.ranks;
     const critical = ranks.precision>0 && this.random()<this.progression.critChance;
-    const damage = Math.round(baseDamage*(1+ranks.force*.12)*
+    const swordBonus=move.basic?ranks.swordEdge*.20:kind==='rain'?ranks.swordRain*.15:0;
+    const damage = Math.round(baseDamage*(1+ranks.force*.12)*(1+swordBonus)*
       (critical?1.7+ranks.precision*.08:1));
     enemy.hp = Math.max(0,enemy.hp-damage);
     if (ranks.ember && enemy.hp) {
@@ -345,10 +354,8 @@ export class BattleEngine {
     this.time += dt;
     this.movePlayer(dt);
     if(this.training && this.enemies[0])this.enemies[0].x=this.player.x;
-    progress.mana = Math.min(progress.maxMana,progress.mana+progress.regen*dt);
-    const rate = this.guard ? -19 : 15+progress.ranks.aegis*1.5;
-    this.energy = clamp(this.energy+rate*dt,0,progress.maxShield);
-    if (this.energy < 12) this.dropGuard();
+    if(progress.capacitor) progress.capacitor.stored=Math.min(progress.maxCharge,progress.capacitor.stored+progress.chargeRate*dt);
+    if(this.guardHeld && !this.action && progress.capacitor?.stored>=progress.blockCost && this.time>=this.guardReadyAt)this.guard=true;
 
     if (this.action) {
       const action = this.action;
@@ -380,7 +387,7 @@ export class BattleEngine {
       }
       if (action.age >= action.windup+move.end+(action.blades??0)*.024) {
         this.action = null;
-        if (this.guardQueued && this.guardHeld && this.energy >= 16 && this.time >= this.guardReadyAt) this.guard = true;
+        if (this.guardQueued && this.guardHeld && progress.capacitor?.stored>=progress.blockCost && this.time>=this.guardReadyAt) this.guard=true;
         this.guardQueued = false;
       }
     }
@@ -404,7 +411,7 @@ export class BattleEngine {
     } else if (!this.target && this.action?.kind!=='rain') {
       const recoveryFloor = this.difficulty==='forgiving' ? ({1:80,2:60}[this.wave]??0) : 0;
       this.hp = Math.max(recoveryFloor,Math.min(100,this.hp+14));
-      this.energy = Math.min(progress.maxShield,this.energy+32);
+      if(progress.capacitor)progress.capacitor.stored=Math.min(progress.maxCharge,progress.capacitor.stored+1);
       this.breakUntil = this.time + 1.25;
       this.onEvent({type:'wave-clear',wave:this.wave});
     }
@@ -468,9 +475,10 @@ export class BattleEngine {
       outcome = 'lane-clear';
     } else if (this.time<this.hurtUntil) {
       outcome = 'protected';
-    } else if (this.guard && this.energy >= 12) {
+    } else if (this.guard && this.progression.capacitor?.stored>=this.progression.blockCost) {
       this.stats.blocked++;
-      this.energy -= 12;
+      this.progression.capacitor.stored-=this.progression.blockCost;
+      if(this.progression.capacitor.stored<this.progression.blockCost)this.dropGuard();
       outcome = 'block';
     } else if (!this.practice && this.progression.barrier>0) {
       this.progression.barrier--;

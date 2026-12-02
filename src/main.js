@@ -1,10 +1,10 @@
-import {BattleEngine,MOVES,SWORD_MOVES,WAVES} from './combat.js';
+import {BattleEngine,MOVES,SWORD_MOVES,WAVES,heroMove} from './combat.js';
 import {BattleScene} from './scene.js';
 import {GestureRecognizer} from './gestures.js';
 import {PoseService} from './pose-service.js';
 import {GameAudio} from './game-audio.js';
 import {initLanguageUI,t} from './i18n.js';
-import {DRAFT_TIME,MANA_COST} from './progression.js';
+import {DRAFT_TIME,CHARGE_COST} from './progression.js';
 import {UpgradeGestureHold} from './upgrade-gestures.js';
 import {TRAINING_STEPS,SWORD_TRAINING,drawTrainingPose} from './training.js';
 import {swordHand} from './sword-gestures.js';
@@ -54,6 +54,7 @@ const TRAINING_PREFIX = 'rift-training-v1-';
 
 function actAt(kind,side,prepared=false) {
   if (!battle.active || !scene) return false;
+  kind=heroMove(battle.hero,kind);
   if (kind==='rain' && battle.intent===0) {
     transient={key:'needIntent',until:battle.time+1};
     return false;
@@ -75,7 +76,7 @@ export const battle = new BattleEngine(event => {
   if (type==='dodge-start') audio.play('dodge');
   if (type==='action' && MOVES[action.kind].sword) audio.play(action.kind);
   if (type==='action' && (action.kind==='punch' || action.kind==='kick')) audio.play(action.kind);
-  if (type==='launch') audio.play(action.kind+'Launch');
+  if (type==='launch' && !MOVES[action.kind].basic) audio.play(action.kind+'Launch');
   if (type==='hit') {
     if (!MOVES[action.kind].sword) audio.impact(action,critical);
     else if (action.kind!=='rain'||action.fallen%5===1) audio.play('hit');
@@ -89,8 +90,8 @@ export const battle = new BattleEngine(event => {
     if (critical) audio.play('critical');
     transient = critical ? {key:'critical',suffix:' −'+damage,until:battle.time+.7} :
       {raw:'−'+damage,until:battle.time+.45};
-  } else if (type==='mana-short') {
-    transient = {key:'manaShort',until:battle.time+.65};
+  } else if (type==='charge-short') {
+    transient = {key:'chargeShort',until:battle.time+.65};
   } else if (type==='upgrade-open') {
     releaseInputs();
     handHold.reset();
@@ -100,7 +101,7 @@ export const battle = new BattleEngine(event => {
     transient = {key:source==='timeout'?'upgradeTimeout':'upgradeChosen',detail:key,until:battle.time+1.7};
   } else if (type==='pickup') {
     audio.play('pickup');
-    const names = {experience:'pickupExperience',ward:'pickupWard',flow:'pickupFlow',mana:'pickupMana',repair:'pickupRepair'};
+    const names = {experience:'pickupExperience',ward:'pickupWard',coil:'pickupCoil',cell:'pickupCell',repair:'pickupRepair'};
     pickupNotice = {key:names[item.kind],suffix:item.kind==='experience'?' +'+item.value:'',until:battle.time+1.05};
   } else if (type==='miss') {
     transient = {key:action.target?'miss':'missAim',until:battle.time+.55};
@@ -175,7 +176,8 @@ function selectHero(hero) {
   const saint=battle.hero==='saint';
   trainingSteps=saint?SWORD_TRAINING:TRAINING_STEPS;
   document.querySelector('input[name="hero"][value="'+battle.hero+'"]').checked=true;
-  document.querySelector('.melee-controls').hidden=saint;
+  $('guard-control').hidden=saint;
+  $('capacitor').hidden=saint;
   document.querySelector('.ranged-controls').hidden=saint;
   document.querySelector('.sword-controls').hidden=!saint;
   document.querySelector('.sword-guide').hidden=!saint;
@@ -190,8 +192,6 @@ function selectHero(hero) {
   cameraHelp.dataset.copy=saint?'swordCameraHelp':'cameraHelp';
   setText(cameraHelp,t(cameraHelp.dataset.copy));
   $('intent').hidden=!saint;
-  $('guard').hidden=saint;
-  $('guard-value').parentElement.hidden=saint;
   scene?.selectHero();
 }
 
@@ -212,15 +212,15 @@ function updateHUD() {
     $('intent').style.setProperty('--fill',battle.intent*10+'%');
   }
   $('hp').value = battle.hp;
-  $('guard').max = progress.maxShield;
-  $('guard').value = battle.energy;
-  $('mana').max = progress.maxMana;
-  $('mana').value = progress.mana;
+  if(progress.capacitor){
+    $('charge').max=progress.maxCharge;
+    $('charge').value=progress.capacitor.stored;
+    $('capacitor').style.setProperty('--cell',100/progress.maxCharge+'%');
+    setText($('charge-value'),Math.floor(progress.capacitor.stored)+' / '+progress.maxCharge);
+  }
   $('xp').max = progress.goal;
   $('xp').value = progress.experience;
-  setText($('hp-value'),Math.ceil(battle.hp)+(battle.hero==='saint'&&progress.barrier?' ◇'+progress.barrier:''));
-  setText($('guard-value'),Math.ceil(battle.energy)+(progress.barrier?' ◇'+progress.barrier:''));
-  setText($('mana-value'),String(Math.floor(progress.mana)));
+  setText($('hp-value'),Math.ceil(battle.hp)+(progress.barrier?' ◇'+progress.barrier:''));
   setText($('level-label'),t('level')+' '+progress.level);
   setText($('xp-value'),progress.experience+' / '+progress.goal);
   setText($('wave'),training ? t('training') : battle.wave>WAVES.length ? `${t('endless')} · ${t('wave')} ${battle.wave}` :
@@ -241,7 +241,7 @@ function updateHUD() {
   $('hit-veil').hidden = hitUntil<=battle.time;
   $('pose-status').hidden = !!training || mode==='keyboard' && !tracking;
   if (!$('pose-status').hidden) {
-    const message = battle.hero==='saint' ? t(pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':tracking?.swordReady?'swordReady':'swordWaiting') :
+    const message = battle.hero==='saint' ? t(pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':tracking?.swordReady?'swordReady':'saintStance') :
       tracking?.armed ? t(tracking.seal)+' · '+t('castReady') :
       tracking?.seal ? t(tracking.seal) :
       t(tracking?.tracking ? tracking.legs?'tracking':'fullBody':'findBody');
@@ -251,14 +251,14 @@ function updateHUD() {
   }
 
   for (const button of moveButtons) {
-    const kind = button.dataset.action;
+    const kind = heroMove(battle.hero,button.dataset.action);
     const left = battle.cooldown(kind);
     const anotherStep = training && (trainingSteps[training.index].id!==kind || training.passedAt!==null);
-    const cost = MANA_COST[kind]??0;
-    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>progress.mana||kind==='rain'&&!battle.intent));
+    const cost = CHARGE_COST[kind]??0;
+    button.setAttribute('aria-disabled',String(!battle.active||left>0||!!anotherStep||cost>(progress.capacitor?.stored??0)||kind==='rain'&&!battle.intent));
     button.classList.toggle('training-control',!!training&&!anotherStep);
     const display = button.querySelector('small');
-    if (display) setText(display,left>0?left.toFixed(1)+'s':kind==='rain'?battle.intent+' × 10':cost?cost+' '+t('mana'):'');
+    if (display) setText(display,left>0?left.toFixed(1)+'s':kind==='rain'?battle.intent+' × 10':cost?cost+' '+t('cellUnit'):'');
   }
   for (const button of laneButtons) {
     button.hidden=mode!=='keyboard';
@@ -309,11 +309,11 @@ function updateTraining() {
   const motion = mode!=='keyboard';
   const hands = tracking?.limbs && Object.values(tracking.limbs).filter(limb=>limb.hand).length;
   const bodyVisible = tracking?.tracking &&
-    (step.id==='dodge'?tracking.head:step.id==='kick'?tracking.legs:hands>=(['punch','sweep','cleave','rain'].includes(step.id)?1:2));
+    (step.id==='dodge'?tracking.head:['kick','heelBlade'].includes(step.id)?tracking.legs:hands>=(['punch','fistBlade','sweep','cleave','rain'].includes(step.id)?1:2));
   $('training-diagrams').hidden = !motion;
   const key = training.passedAt!==null?'trainPassed':
-    motion&&!bodyVisible?(step.id==='dodge'?'trainSeeHead':step.id==='kick'?'trainSeeLegs':'trainSeeArms'):
-      motion&&battle.hero==='saint' && step.id!=='dodge' && !tracking?.swordReady ?
+    motion&&!bodyVisible?(step.id==='dodge'?'trainSeeHead':['kick','heelBlade'].includes(step.id)?'trainSeeLegs':'trainSeeArms'):
+      motion&&SWORD_MOVES.includes(step.id) && !tracking?.swordReady ?
         (pose.hands==='error'?'swordHandError':pose.hands!=='ready'?'swordHandWait':'swordWaiting'):
       motion&&tracking?.armed&&tracking.seal===step.id?'castReady':
         training.tryCurrent?'trainFocus':motion?(step.id==='guard'?'trainSteady':step.id==='dodge'?'trainDodgeWait':'trainWaiting'):'trainLocked';

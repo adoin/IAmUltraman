@@ -12,6 +12,20 @@ function saint(){
 }
 const tick=(b,seconds)=>{for(let i=0;i<Math.ceil(seconds*100);i++)b.update(.01);};
 
+test('both hands and feet launch independent ranged blades that build intent only on impact',()=>{
+  const {b,events}=saint(),target=b.enemies[0];target.distance=12;
+  for(const side of ['left','right'])for(const input of ['punch','kick']){
+    const kind=input==='punch'?'fistBlade':'heelBlade',prior=b.intent,hp=target.hp;
+    assert.ok(b.act(input,side,true,{target}));
+    tick(b,.18);assert.equal(b.intent,prior);assert.equal(target.hp,hp);
+    assert.equal(events.filter(e=>e.type==='launch').at(-1).action.side,side);
+    tick(b,.40);assert.equal(b.intent,prior+1);
+    assert.equal(events.filter(e=>e.type==='hit').at(-1).action.kind,kind);assert.ok(target.hp<hp);
+  }
+  assert.equal(b.progression.capacitor,null);
+  b.intent=10;assert.ok(b.act('punch','right',false,{target}));tick(b,.5);assert.equal(b.intent,10);
+});
+
 test('sweep hits and repels every foe, cleave cancels an incoming attack and stuns',()=>{
   const {b}=saint(),depth=b.enemies.map(e=>e.distance);
   assert.equal(b.act('pulse'),false);assert.equal(b.act('rain'),false);
@@ -41,7 +55,7 @@ test('ten intent schedules exactly 100 swords, and retargets to the weakest surv
   assert.equal(events.filter(e=>e.type==='blade-fall').length,100);
   assert.equal(hits.length,100);
   assert.deepEqual(hits.slice(0,3).map(e=>e.enemy.id),[b.enemies[2].id,b.enemies[2].id,b.enemies[0].id]);
-  assert.equal(b.intent,10);
+  assert.equal(b.intent,0);
 });
 
 test('sword tracking requires an observed sign, accepts either hand and separates chop from a held sky point',()=>{

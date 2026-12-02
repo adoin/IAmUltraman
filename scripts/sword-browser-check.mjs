@@ -14,18 +14,32 @@ export async function checkSwordHero(browser,url,artifactDir) {
     await page.locator('input[value=saint]').check();
     await shot('saint-entry');
     await page.locator('#start-keyboard').click();
-    for (const [i,kind] of ['sweep','cleave','counter','rain'].entries()){
+    for(const [kind,key] of [['fistBlade','z'],['heelBlade','v'],['sweep','1'],['cleave','2'],['counter','3'],['rain','4']]){
       await page.locator('#training-card[data-step="'+kind+'"]').waitFor();
-      await page.keyboard.press(String(i+1));
+      await page.keyboard.press(key);
     }
     await page.locator('#training-card[data-step=dodge]').waitFor();await page.keyboard.press('q');
     await page.locator('#training-card').waitFor({state:'hidden'});
-    assert.equal(await page.locator('.melee-controls').isVisible(),false);
+    assert.ok(await page.locator('.melee-controls').isVisible());
+    assert.equal(await page.locator('#capacitor').isVisible(),false);
     await page.evaluate(async()=>{
       const {battle,scene}=await import(document.querySelector('script[type=module]').src);
       window.saintBattle=battle;
       window.saintScene=scene;
       const e=battle.enemies[0];e.hp=e.maxHp=1600;e.readyAt=Infinity;
+      const animate=scene.lightFX.animate.bind(scene.lightFX);
+      window.saintLaunches=[];
+      scene.lightFX.animate=(root,life,update)=>{
+        if(root.name==='fistBlade'||root.name==='heelBlade'){
+          const {kind,side}=battle.action;
+          const joint=(kind==='fistBlade'?'Wrist':'Ankle')+(side==='left'?'L':'R');
+          const anchor=scene.sword.actor.getObjectByName(joint).getWorldPosition(scene.camera.position.clone());
+          const v=root.children[0].geometry.getAttribute('position');
+          const start=anchor.clone().fromBufferAttribute(v,0).lerp(anchor.clone().fromBufferAttribute(v,1),.5);
+          window.saintLaunches.push({kind,side,error:anchor.distanceTo(start)});
+        }
+        animate(root,life,update);
+      };
     });
     await page.locator('[data-action=sweep]').click();
     await page.waitForFunction(()=>window.saintBattle.intent===1&&!window.saintBattle.action);
@@ -37,6 +51,21 @@ export async function checkSwordHero(browser,url,artifactDir) {
     await shot('saint-follow-camera');
     await page.keyboard.press('2');
     await page.waitForFunction(()=>window.saintBattle.intent===2&&!window.saintBattle.action);
+    for(const [i,key] of ['z','x','c','v'].entries()){
+      await page.keyboard.press(key);
+      if(i===0 || i===3){
+        await page.waitForFunction(()=>{const b=window.saintBattle;
+          if(b.action && b.action.released && !b.action.hit && b.action.age>(b.action.kind==='heelBlade'?.24:.16)){b.paused=true;return true;}
+          return false;
+        });
+        await shot(i===0?'saint-fist-blade':'saint-heel-blade');
+        await page.evaluate(()=>{window.saintBattle.paused=false;});
+      }
+      await page.waitForFunction(n=>window.saintBattle.intent===n+3&&!window.saintBattle.action,i);
+    }
+    const launch=await page.evaluate(()=>window.saintLaunches);
+    assert.deepEqual(launch.map(l=>[l.kind,l.side]),[['fistBlade','left'],['fistBlade','right'],['heelBlade','left'],['heelBlade','right']]);
+    assert.ok(launch.every(l=>l.error<.001));
     await page.evaluate(()=>{window.saintBattle.intent=10;});
     await page.keyboard.press('4');
     await page.waitForFunction(()=>{
@@ -55,6 +84,7 @@ export async function checkSwordHero(browser,url,artifactDir) {
     await shot('saint-ultimate-mobile');
     await page.evaluate(()=>{window.saintBattle.paused=false});
     await page.waitForFunction(()=>!window.saintBattle.action);
+    assert.equal(await page.evaluate(()=>window.saintBattle.intent),0);
     assert.deepEqual(errors,[]);
     console.log('PASS Sword Saint selection, practice, rear camera, actor-bound golden eyes and mobile controls');
   } finally {await page.close();}

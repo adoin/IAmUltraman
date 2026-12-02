@@ -58,10 +58,11 @@ meter{appearance:none;width:100%;height:.54rem;display:block;accent-color:var(--
 meter::-webkit-meter-bar{background:#c7ffe31e;border:0;border-radius:2px}
 meter::-webkit-meter-optimum-value{background:#9eeac0;border-radius:2px}
 meter::-moz-meter-bar{background:#9eeac0;border-radius:2px}
-#guard::-webkit-meter-optimum-value{background:#8ad5e6}
-#guard::-moz-meter-bar{background:#8ad5e6}
-#mana::-webkit-meter-optimum-value{background:#77a9ff}
-#mana::-moz-meter-bar{background:#77a9ff}
+#capacitor{color:#ffe1a3}
+.cell-track{position:relative}
+.cell-track::after{position:absolute;inset:0;content:"";pointer-events:none;background:repeating-linear-gradient(90deg,transparent 0 calc(var(--cell,33.333%) - 2px),#202827 calc(var(--cell,33.333%) - 2px) var(--cell,33.333%))}
+#charge::-webkit-meter-optimum-value{background:linear-gradient(90deg,#e99b41,#ffe6a8)}
+#charge::-moz-meter-bar{background:#efbd69}
 #xp::-webkit-meter-optimum-value{background:#c78bfd}
 #xp::-moz-meter-bar{background:#c78bfd}
 #enemy-hp::-webkit-meter-optimum-value{background:#ffc49d}
@@ -138,6 +139,7 @@ dd{margin:0;line-height:1.45;color:#e0ebe2}
   .vitals{top:65px}
   .enemy{top:65px;left:auto;right:12px;transform:none;width:43vw;text-align:right}
   .melee-controls{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.22rem}
+  .melee-controls:has(#guard-control[hidden]){grid-template-columns:repeat(4,minmax(0,1fr))}
   .combat-controls button{padding:.16rem .24rem;font-size:.72rem;white-space:normal;min-width:0}
   .combat-controls kbd{display:none}
   .preview{bottom:9.6rem}

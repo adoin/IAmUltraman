@@ -47,10 +47,10 @@
       <div class="vitals">
         <div class="vital-label"><span data-copy="integrity">生命</span><b id="hp-value">100</b></div>
         <meter id="hp" min="0" max="100" value="100" aria-label="生命"></meter>
-        <div class="vital-label energy"><span data-copy="guard">护盾</span><b id="guard-value">100</b></div>
-        <meter id="guard" min="0" max="100" value="100" aria-label="护盾"></meter>
-        <div class="vital-label energy"><span data-copy="mana">蓝量</span><b id="mana-value">100</b></div>
-        <meter id="mana" min="0" max="100" value="100" aria-label="蓝量"></meter>
+        <div id="capacitor">
+          <div class="vital-label energy"><label for="charge" data-copy="charge">充能</label><b id="charge-value">3 / 3</b></div>
+          <div class="cell-track"><meter id="charge" min="0" max="3" value="3"></meter></div>
+        </div>
         <div class="vital-label energy"><span id="level-label">等级 1</span><b id="xp-value">0 / 22</b></div>
         <meter id="xp" min="0" max="22" value="0" aria-label="经验"></meter>
         <div class="intent" id="intent" hidden><div class="vital-label"><span data-copy="intent">剑意</span><b id="intent-value">0 / 10</b></div><i aria-hidden="true"></i></div>
@@ -142,16 +142,18 @@
       <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
       <dl class="guide-list">
         <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">体感时左右走动，英雄跟随身体在镜头中的位置。移出画面会停在边缘，回来后继续跟随。按键模式可用 A、S、D 横移。</dd></div>
-        <div><dt data-copy="autoTarget">攻击目标</dt><dd data-copy="targetHelp">招式自动攻击附近敌人。拳脚需要近身，远处可以使用技能。</dd></div>
+        <div><dt data-copy="autoTarget">攻击目标</dt><dd data-copy="targetHelp">自动攻击附近敌人。机甲拳脚适合近身，剑圣拳脚会发出远程剑影。</dd></div>
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
-        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高可护盾。身体稳住，头轻摆可短暂闪避，再回到原位。震荡需要格挡。</dd></div>
-        <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落会自动飞来。12 秒无伤掉一枚可挡一次伤害的护符，远程招式消耗可自动恢复的蓝量。</dd></div>
+        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高，成功格挡消耗一格充能。身体稳住，头轻摆可短暂闪避，再回到原位。震荡需要格挡。</dd></div>
+        <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落自动拾取。连续 12 秒无伤会获得抵挡一次攻击的护符。</dd></div>
+        <div><dt data-copy="charge">充能</dt><dd data-copy="chargeHelp"></dd></div>
         <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手在胸前靠近，向前或斜侧方轻甩。两只手可以一起甩出。</dd></div>
         <div><dt data-copy="lance">裂矛</dt><dd data-copy="lanceHelp">双手在脸前靠近，再轻甩。可打断蓄力。</dd></div>
         <div><dt data-copy="burst">爆印</dt><dd data-copy="burstHelp">双手在腰前靠近，再轻甩。近身也能释放，爆炸伤及附近敌人。</dd></div>
         <div><dt data-copy="chain">连弧</dt><dd data-copy="chainHelp">胸前一手叠在另一手上方，再轻甩。能量会跳向附近敌人。</dd></div>
       </dl>
       <dl class="guide-list sword-guide" hidden>
+        <div><dt data-copy="swordBasics"></dt><dd data-copy="swordBasicsHelp"></dd></div>
         <div><dt data-copy="swordSign">剑诀</dt><dd data-copy="swordSignHelp"></dd></div>
         <div><dt data-copy="sweep"></dt><dd data-copy="sweepHelp"></dd></div>
         <div><dt data-copy="cleave"></dt><dd data-copy="cleaveHelp"></dd></div>

@@ -71,6 +71,6 @@ export class SwordGestures {
       if (action) sideIndex=i;
     }
     if (action) { this.quietUntil=time+290; this.tracks=[[],[]]; }
-    return {action,sideIndex,ready:ready.some(Boolean)};
+    return {action,sideIndex,ready:ready.some(Boolean),signed:ready};
   }
 }
