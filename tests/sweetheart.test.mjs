@@ -37,6 +37,14 @@ test('palm motion uses open fingers, signed screen displacement and two-hand pri
   assert.equal(gesture([[0,.6],[1,.4]],[[0,0],[1,.4]],[]).action,null);
 });
 
+test('an earlier single open hand cannot steal a two-palm gathering gesture',()=>{
+  const g=new PalmGestures(),screen=[{x:.3,y:.4},{x:.7,y:.4}];
+  const sample=(left,right,open,time)=>g.update([{x:left,y:.4},{x:right,y:.4}],screen,
+    open.map(i=>({wrist:screen[i],palm:true})),time);
+  sample(-1.2,1,[0],0);sample(-1,1,[0,1],120);
+  assert.equal(sample(-.22,.22,[0,1],270).action,'gather');
+});
+
 test('the play mesh has weighted limbs and a separate head beneath the hat',async()=>{
   const {readFile}=await import('node:fs/promises');
   const glb=await readFile(new URL('../public/models/heroes/sweetheart.glb',import.meta.url));

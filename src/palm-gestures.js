@@ -21,14 +21,13 @@ export class PalmGestures {
       const threshold=easy?.34:.52;
       if(pair && this.high && time-this.high.time<1200 &&
          l.y-this.high.y[0]>threshold && r.y-this.high.y[1]>threshold)out.action='starfall';
-      for(const f of this.frames){
-        if(out.action || time-f.time<55)continue;
-        if(pair && f.open.every(Boolean)){
-          const gap=Math.abs(l.x-r.x);
-          if(gap<.92 && Math.abs(f.wrists[0].x-f.wrists[1].x)-gap>threshold &&
-             Math.abs((l.x+r.x)/2)<.8 && Math.max(l.y,r.y)<1.15)out.action='gather';
-          if(out.action)break;
-        }
+      const history=this.frames.filter(f=>time-f.time>=55);
+      if(!out.action && pair && Math.abs(l.x-r.x)<.92 && Math.abs((l.x+r.x)/2)<.8 &&
+         Math.max(l.y,r.y)<1.15 && history.some(f=>f.open.every(Boolean) &&
+           Math.abs(f.wrists[0].x-f.wrists[1].x)-Math.abs(l.x-r.x)>threshold))out.action='gather';
+      for(const f of history){
+        if(out.action)break;
+        if(pair && !f.open.every(Boolean))continue;
         for(let i=0;i<2;i++){
           if(!open[i]||!f.open[i])continue;
           const dx=wrists[i].x-f.wrists[i].x,dy=wrists[i].y-f.wrists[i].y;
