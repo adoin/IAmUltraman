@@ -32,6 +32,7 @@ export async function checkBurnBuild(browser,url,artifacts){
     assert.doesNotMatch(await card.innerText(),/[{}]|undefined/);
     await shot('ember-choice');
     await card.click();
+    assert.equal(await page.evaluate(()=>document.getElementById('upgrade-dialog').open),false);
     const freeze=()=>page.waitForFunction(()=>{
       const r=window.buffCheck;
       if(r.until!==null && r.b.time>=r.until){r.b.paused=true;return true;}

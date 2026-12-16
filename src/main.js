@@ -107,6 +107,8 @@ export const battle = new BattleEngine(event => {
     handHold.reset();
     heldChoice = {index:-1,progress:0};
   } else if (type==='upgrade') {
+    // Restore combat focus in the same input turn as the selection.
+    updateUpgrade();
     audio.play('upgrade');
     transient = {key:source==='timeout'?'upgradeTimeout':'upgradeChosen',detail:key,until:battle.time+1.7};
   } else if (type==='pickup') {
