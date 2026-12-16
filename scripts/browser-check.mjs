@@ -159,12 +159,14 @@ try {
   await page.evaluate(()=>{
     const battle=window.browserCheckBattle;
     battle.action=null;
+    // The upgrade countdown pauses regeneration. Give the close-range combo its three cells.
+    battle.progression.capacitor.stored=battle.progression.maxCharge;
     battle.cooldowns.pulse=0;
     battle.cooldowns.burst=0;
     battle.enemies[2].x=0;
     battle.enemies[2].distance=2.8;
   });
-  assert.equal(await page.locator('[data-action=pulse]').getAttribute('aria-disabled'),'false');
+  await page.locator('[data-action=pulse][aria-disabled=false]').waitFor();
   await page.keyboard.press('1');
   await page.waitForFunction(()=>window.browserCheckBattle.enemies[2].hp<window.browserCheckBattle.enemies[2].maxHp
     && !window.browserCheckBattle.action);
