@@ -7,7 +7,7 @@ import {initLanguageUI,t} from './i18n.js';
 import {DRAFT_TIME,CHARGE_COST,upgradeValues} from './progression.js';
 import {UpgradeGestureHold} from './upgrade-gestures.js';
 import {HeroPickHold,heroGesture} from './hero-pick.js';
-import {drawRosterHands} from './hero-roster.js';
+import {drawMotionIcons} from './motion-icons.js';
 import {TRAINING_STEPS,SWORD_TRAINING,PALM_TRAINING,drawTrainingPose} from './training.js';
 import {swordHand} from './sword-gestures.js';
 
@@ -125,6 +125,7 @@ export const battle = new BattleEngine(event => {
     audio.play(outcome);
   } else if (type==='cleared' || type==='down') {
     releaseInputs();
+    $('restart').dataset.copy=mode==='camera'?'motionAgain':'again';
     stopMedia();
     $('hud').hidden = true;
     $('pause').hidden = true;
@@ -186,9 +187,19 @@ function setStatus(next) {
   setText($('load-status'),t(next));
 }
 function updateResult() {
+  setText($('restart'),t($('restart').disabled?'cameraLoading':$('restart').dataset.copy));
   setText($('result-title'),t(battle.status));
   setText($('result-stats'),`${t('wave')} ${battle.wave}　 ${t('level')} ${battle.progression.level}　 ${t('kills')} ${battle.stats.kills}`);
 }
+function setInputMode(source) {
+  mode=source;
+  const motion=mode!=='keyboard';
+  $('arena').classList.toggle('motion-input',motion);
+  const help=$('move-help');
+  help.dataset.copy=motion?'motionMove':'moveHelp';
+  setText(help,t(help.dataset.copy));
+}
+
 function showPreview() {
   $('preview').hidden = mode==='keyboard' || !(started||picking) || !$('show-preview').checked;
 }
@@ -208,7 +219,7 @@ function selectHero(hero) {
   $('sugar-cores').hidden=!witch;
   for (const row of document.querySelectorAll('.guide-list:first-of-type > div')) {
     const key=row.querySelector('dt').dataset.copy;
-    row.hidden=(saint||witch) && !['move','autoTarget','loot'].includes(key);
+    row.hidden=(saint||witch) && !['move','autoTarget','loot','dodge'].includes(key);
   }
   const lead=document.querySelector('.lead');
   lead.dataset.copy=witch?'witchLead':saint?'saintLead':'lead';
@@ -236,6 +247,7 @@ function setPicking(on){
 function updateHUD() {
   updateUpgrade();
   updateTraining();
+  setText($('guide-hero'),t(battle.hero));
   $('training-replay').hidden = !loaded || battle.status==='playing';
   if(picking){
     const help=pose.hands==='error'?'pickFallback':pose.hands!=='ready'?'swordHandWait':
@@ -281,7 +293,8 @@ function updateHUD() {
     const remaining=attack.phase==='windup'?attack.windup-attack.age+attack.travel:attack.travel-attack.age;
     const imminent=remaining<=.44;
     $('threat').dataset.imminent=String(imminent);
-    const warning=t(attack.kind)+(imminent && !['lunge','heavy','shot','surge'].includes(attack.kind)?' · '+t('evadeNow'):'');
+    const response={warden:'evadeNow',saint:'evadeCounter',sweetheart:'evadeOnly'}[battle.hero];
+    const warning=t(attack.kind)+(imminent?' · '+t(response):'');
     setText($('threat'),alive>1 ? t(enemyAttacker.kind)+' · '+warning : warning);
   }
   $('feedback').hidden = !transient || transient.until<=battle.time;
@@ -421,7 +434,7 @@ function updateUpgrade() {
     setText(button.querySelector('small'),t(key+'Help').replace(/\{(\w+)\}/g,(_,name)=>values[name]));
     button.dataset.gesture = String(heldChoice.index===index);
   }
-  setText($('upgrade-input'),t(mode==='keyboard'||pose.hands==='error'?'upgradeKeys':
+  setText($('upgrade-input'),t(mode==='keyboard'?'upgradeKeys':pose.hands==='error'?'upgradeTap':
     pose.hands==='ready'?'upgradeGesture':'upgradeLoading'));
   $('upgrade-hold').hidden = heldChoice.index<0;
   $('upgrade-hold').value = heldChoice.progress;
@@ -453,6 +466,8 @@ function releaseInputs() {
 }
 
 function syncPause() {
+  $('arena').classList.toggle('is-paused',manualPause && battle.status==='playing');
+  $('hud').inert=manualPause;
   battle.paused = manualPause || $('guide').open || $('settings').open;
   if(picking){pickHold.reset();pickState=null;}
   if (battle.paused) releaseInputs();
@@ -471,7 +486,7 @@ function stopMedia(message) {
   video.removeAttribute('src');
   if (videoUrl) URL.revokeObjectURL(videoUrl);
   videoUrl = null;
-  mode = 'keyboard';
+  setInputMode('keyboard');
   releaseInputs();
   showPreview();
   if(wasPicking)setStatus(message??'pickEnable');
@@ -492,6 +507,7 @@ function enterBattle({forceTraining=false,skipTraining=false}={}) {
   hitUntil = 0;
   $('landing').hidden = true;
   $('results').hidden = true;
+  $('restart-status').hidden = true;
   $('hud').hidden = false;
   $('pause').hidden = false;
   const group = trainingGroup();
@@ -534,7 +550,7 @@ async function playWithMedia(source,file,forceTraining=false) {
     }
     await Promise.all([pose.preload(),video.play()]);
     if (session!==epoch) return;
-    mode = source;
+    setInputMode(source);
     pose.prepareHands();
     if ($('settings').open) $('settings').close();
     if(source==='camera' && !forceTraining && !started){
@@ -618,7 +634,20 @@ $('retry').addEventListener('click',() => {
 $('start-keyboard').addEventListener('click',()=>keyboardStart());
 $('start-camera').addEventListener('click',() => picking?enterBattle():playWithMedia('camera'));
 $('cancel-pick').addEventListener('click',()=>{stopMedia();$('start-camera').focus();});
-$('restart').addEventListener('click',()=>keyboardStart());
+$('restart').addEventListener('click',async()=>{
+  if($('restart').dataset.copy!=='motionAgain')return keyboardStart();
+  $('restart').disabled=true;
+  $('home').disabled=true;
+  setText($('restart'),t('cameraLoading'));
+  await playWithMedia('camera');
+  $('restart').disabled=false;
+  $('home').disabled=false;
+  if(!$('results').hidden){
+    $('restart').dataset.copy='again';
+    setText($('restart'),t('again'));
+    $('restart-status').hidden=false;
+  }
+});
 $('training-skip').addEventListener('click',finishTraining);
 $('training-keyboard').addEventListener('click',()=>{
   $('guide').close();
@@ -645,6 +674,7 @@ for (const id of ['guide','settings']) {
   const dialog = $(id);
   $(id+'-open').addEventListener('click',() => {
     dialog.showModal();
+    dialog.querySelector('.panel-scroll').scrollTop=0;
     syncPause();
   });
   dialog.addEventListener('close',syncPause);
@@ -675,7 +705,7 @@ function pauseBattle() {
   if (battle.status!=='playing') return;
   manualPause = !manualPause;
   syncPause();
-  if (!manualPause) $('game').focus();
+  (manualPause?$('pause'):$('game')).focus({preventScroll:true});
 }
 $('pause').addEventListener('click',pauseBattle);
 $('upgrade-dialog').addEventListener('cancel',event=>event.preventDefault());
@@ -730,7 +760,7 @@ window.addEventListener('keydown',event => {
     if (!event.repeat) battle.progression.choose(Number(event.code.at(-1))-1);
     return;
   }
-  if (event.altKey || event.ctrlKey || event.metaKey || $('settings').open || $('guide').open ||
+  if (event.altKey || event.ctrlKey || event.metaKey || $('settings').open || $('guide').open || $('upgrade-dialog').open ||
     ['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName)) return;
   if ((event.code==='Escape'||event.code==='KeyP') && !event.repeat && battle.status==='playing') {
     event.preventDefault();
@@ -792,7 +822,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-drawRosterHands();
+drawMotionIcons();
 initLanguageUI(document,updateHUD);
 let initialHero='warden';
 try { initialHero=localStorage.getItem('rift-hero')??initialHero; } catch {}

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101817">
-  <meta name="description" content="在第三人称体感战斗中，化身守门人或剑圣，以拳脚、印式与剑影守住北闸。">
+  <meta name="description" content="在第三人称体感战斗中，操控守门人、剑圣或魔女甜心，以拳脚、印式与魔法守住北闸。">
   <title>裂域回响 · Rift Resonance</title>
   <link rel="icon" href="./public/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
@@ -19,8 +19,9 @@
     <header class="topbar">
       <div class="brand" aria-label="Rift Resonance"><span class="brand-mark" aria-hidden="true">◈</span> RIFT / RESONANCE</div>
       <div class="top-actions">
-        <button id="guide-open" data-copy="guide">招式</button>
-        <button id="settings-open" data-copy="settings">设置</button>
+        <strong class="pause-title" data-copy="pause">暂停</strong>
+        <button id="guide-open" aria-haspopup="dialog"><span data-copy="guide">招式</span></button>
+        <button id="settings-open" aria-haspopup="dialog"><span data-copy="settings">设置</span></button>
         <button id="pause" data-copy="pause" hidden>暂停</button>
       </div>
     </header>
@@ -49,8 +50,8 @@
         </fieldset>
         <p class="lead" data-copy="lead">守住封锁线。用拳脚破敌，结印甩出能量。</p>
         <div class="entry-buttons">
-          <button class="primary" id="start-keyboard" data-copy="keyboard" disabled>按键出战</button>
-          <button id="start-camera" data-copy="camera" disabled>开启体感</button>
+          <button id="start-keyboard" data-copy="keyboard" disabled>按键出战</button>
+          <button class="primary" id="start-camera" data-copy="camera" disabled>开启体感</button>
           <button id="cancel-pick" type="button" data-copy="pickStop" hidden>关闭摄像头</button>
         </div>
         <p class="status" id="load-status" role="status">正在装载战场</p>
@@ -83,11 +84,11 @@
       <p class="feedback" id="feedback" role="status" hidden></p>
       <div id="buff-hits" aria-hidden="true"></div>
       <p class="pickup-feed" id="pickup-feed" role="status" hidden></p>
-      <div class="pose-status" id="pose-status" hidden>
-        <span id="pose-label" role="status"></span>
-        <progress id="seal-progress" max="1" value="0" hidden></progress>
-      </div>
       <div class="combat-controls" aria-label="战斗操作">
+        <div class="pose-status" id="pose-status" hidden>
+          <span id="pose-label" role="status"></span>
+          <progress id="seal-progress" max="1" value="0" hidden></progress>
+        </div>
         <div class="move-controls">
           <button data-dodge="-1"><kbd>Q</kbd><span data-copy="dodgeLeft">左闪</span></button>
           <button data-lane="-1" aria-pressed="false"><kbd>A</kbd><span data-copy="moveLeft">左路</span></button>
@@ -155,21 +156,27 @@
       <progress id="upgrade-timer" max="10" value="10" aria-label="选择倒计时"></progress>
       <p class="status" id="upgrade-help" data-copy="upgradeHelp">任选一项，超时随机获得一项。</p>
       <div class="upgrade-options">
-        <button type="button" data-upgrade="0"><span class="choice-pose"><span aria-hidden="true">✊</span><span data-copy="rock">石头</span><kbd>1</kbd></span><strong></strong><small></small></button>
-        <button type="button" data-upgrade="1"><span class="choice-pose"><span aria-hidden="true">✌</span><span data-copy="scissors">剪刀</span><kbd>2</kbd></span><strong></strong><small></small></button>
-        <button type="button" data-upgrade="2"><span class="choice-pose"><span aria-hidden="true">✋</span><span data-copy="paper">布</span><kbd>3</kbd></span><strong></strong><small></small></button>
+        <button type="button" data-upgrade="0"><span class="choice-pose"><canvas data-hand="fist" aria-hidden="true" width="108" height="108"></canvas><span data-copy="rock">石头</span><kbd>1</kbd></span><strong></strong><small></small></button>
+        <button type="button" data-upgrade="1"><span class="choice-pose"><canvas data-hand="scissors" aria-hidden="true" width="108" height="108"></canvas><span data-copy="scissors">剪刀</span><kbd>2</kbd></span><strong></strong><small></small></button>
+        <button type="button" data-upgrade="2"><span class="choice-pose"><canvas data-hand="palm" aria-hidden="true" width="108" height="108"></canvas><span data-copy="paper">布</span><kbd>3</kbd></span><strong></strong><small></small></button>
       </div>
       <p class="status" id="upgrade-input" role="status"></p>
       <progress id="upgrade-hold" max="1" value="0" hidden aria-label="手势确认进度"></progress>
     </dialog>
 
-    <dialog id="guide" aria-labelledby="guide-title">
-      <header><h2 id="guide-title" data-copy="guide">招式</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
+    <dialog class="battle-panel" id="guide" aria-labelledby="guide-title">
+      <header>
+        <h2 id="guide-title" data-copy="guide">招式</h2>
+        <span id="guide-hero"></span>
+        <form method="dialog"><button class="close-panel" autofocus><span data-copy="close">关闭</span></button></form>
+      </header>
+      <div class="panel-scroll">
       <dl class="guide-list">
-        <div><dt data-copy="move">移动</dt><dd data-copy="moveHelp">体感时左右走动，英雄跟随身体在镜头中的位置。移出画面会停在边缘，回来后继续跟随。按键模式可用 A、S、D 横移。</dd></div>
-        <div><dt data-copy="autoTarget">攻击目标</dt><dd data-copy="targetHelp">自动攻击附近敌人。机甲拳脚适合近身，剑圣拳脚会发出远程剑影。</dd></div>
+        <div><dt data-copy="move">移动</dt><dd id="move-help" data-copy="moveHelp">体感时左右走动，英雄跟随身体在镜头中的位置。移出画面会停在边缘，回来后继续跟随。按键模式可用 A、S、D 横移。</dd></div>
+        <div><dt data-copy="dodge">闪避</dt><dd data-copy="trainDodgeHint"></dd></div>
+        <div><dt data-copy="autoTarget">攻击目标</dt><dd data-copy="targetHelp">自动选取附近的敌人。机甲近身攻击，剑圣发出剑影，魔女甜心击出岩石。</dd></div>
         <div><dt data-copy="melee">近战</dt><dd data-copy="meleeHelp">入镜后，略收手肘再短推。抬膝再轻伸脚触发踢击，左右侧分别对应左右动作。</dd></div>
-        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高，成功格挡消耗一格充能。身体稳住，头轻摆可短暂闪避，再回到原位。</dd></div>
+        <div><dt data-copy="defense">防御</dt><dd data-copy="defenseHelp">双拳分开抬到肩高，成功格挡消耗一格充能。</dd></div>
         <div><dt data-copy="loot">掉落</dt><dd data-copy="lootHelp">掉落自动拾取。连续 12 秒无伤会获得抵挡一次攻击的护符。</dd></div>
         <div><dt data-copy="charge">充能</dt><dd data-copy="chargeHelp"></dd></div>
         <div><dt data-copy="pulse">脉冲</dt><dd data-copy="pulseHelp">双手在胸前靠近，向前或斜侧方轻甩。两只手可以一起甩出。</dd></div>
@@ -178,6 +185,8 @@
         <div><dt data-copy="chain">连弧</dt><dd data-copy="chainHelp">胸前一手叠在另一手上方，再轻甩。能量会跳向附近敌人。</dd></div>
       </dl>
       <dl class="guide-list palm-guide" hidden>
+        <div><dt data-copy="candyFist"></dt><dd data-copy="stoneFistHelp"></dd></div>
+        <div><dt data-copy="candyHeel"></dt><dd data-copy="stoneKickHelp"></dd></div>
         <div><dt data-copy="cores"></dt><dd data-copy="coresHelp"></dd></div>
         <div><dt data-copy="lift"></dt><dd data-copy="liftHelp"></dd></div>
         <div><dt data-copy="push"></dt><dd data-copy="pushHelp"></dd></div>
@@ -193,28 +202,48 @@
         <div><dt data-copy="rain"></dt><dd data-copy="rainHelp"></dd></div>
       </dl>
       <p class="status" data-copy="cameraHelp">体感只需轻微动作。让肩、髋、膝、脚踝入镜，留出活动空间。</p>
+      </div>
       <div class="training-replay" id="training-replay" hidden>
         <button id="training-keyboard" type="button" data-copy="trainKeyboard">按键练习</button>
         <button id="training-camera" type="button" data-copy="trainCamera">体感练习</button>
       </div>
     </dialog>
 
-    <dialog id="settings" aria-labelledby="settings-title">
-      <header><h2 id="settings-title" data-copy="settings">设置</h2><form method="dialog"><button data-copy="close">关闭</button></form></header>
-      <div class="setting"><label for="language" data-copy="language">语言</label><select id="language"><option value="zh">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select></div>
-      <div class="setting"><label for="difficulty" data-copy="difficulty">战斗强度</label><select id="difficulty"><option value="forgiving" data-copy="standard">标准</option><option value="intense" data-copy="intense">高压</option></select></div>
-      <div class="setting"><label for="lenient" data-copy="lenient">宽松识别</label><input id="lenient" type="checkbox" checked></div>
-      <div class="setting"><label for="practice" data-copy="practice">无伤练习</label><input id="practice" type="checkbox"></div>
-      <div class="setting"><label for="sound" data-copy="sound">音效</label><input id="sound" type="checkbox" checked></div>
-      <div class="setting"><label for="show-preview" data-copy="preview">摄像头预览</label><input id="show-preview" type="checkbox" checked></div>
-      <div class="setting"><label for="upload" data-copy="video">导入动作视频</label><input id="upload" type="file" accept="video/*"></div>
-      <p class="status" data-copy="privacy">摄像头与视频仅在本机处理。</p>
+    <dialog class="battle-panel" id="settings" aria-labelledby="settings-title">
+      <header>
+        <h2 id="settings-title" data-copy="settings">设置</h2>
+        <form method="dialog"><button class="close-panel" autofocus><span data-copy="close">关闭</span></button></form>
+      </header>
+      <div class="panel-scroll">
+        <fieldset class="switch-row" id="difficulty">
+          <legend data-copy="difficulty">战斗强度</legend>
+          <div class="segments">
+            <label><input type="radio" name="difficulty" value="forgiving" checked><span data-copy="standard">标准</span></label>
+            <label><input type="radio" name="difficulty" value="intense"><span data-copy="intense">高压</span></label>
+          </div>
+        </fieldset>
+        <label class="setting"><span data-copy="practice">无伤练习</span><input id="practice" type="checkbox" role="switch"></label>
+        <label class="setting"><span data-copy="lenient">宽松识别</span><input id="lenient" type="checkbox" role="switch" checked></label>
+        <label class="setting"><span data-copy="preview">摄像头预览</span><input id="show-preview" type="checkbox" role="switch" checked></label>
+        <label class="setting"><span data-copy="sound">音效</span><input id="sound" type="checkbox" role="switch" checked></label>
+        <fieldset class="switch-row" id="language">
+          <legend data-copy="language">语言</legend>
+          <div class="segments">
+            <label><input type="radio" name="language" value="zh" checked><span>简体中文</span></label>
+            <label><input type="radio" name="language" value="en"><span>English</span></label>
+            <label><input type="radio" name="language" value="ja"><span>日本語</span></label>
+          </div>
+        </fieldset>
+        <label class="video-import"><input id="upload" type="file" accept="video/*"><span data-copy="video">导入动作视频</span></label>
+        <p class="status" data-copy="privacy">摄像头与视频仅在本机处理。</p>
+      </div>
     </dialog>
 
     <section class="landing" id="results" hidden aria-labelledby="result-title">
       <div class="landing-body">
         <h1 id="result-title"></h1>
         <p class="lead" id="result-stats"></p>
+        <p class="status" id="restart-status" data-copy="cameraError" role="status" hidden></p>
         <button class="primary" id="restart" data-copy="again">再战</button>
         <button id="home" data-copy="home">返回</button>
       </div>

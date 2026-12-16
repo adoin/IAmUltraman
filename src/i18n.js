@@ -16,13 +16,13 @@ export function initLanguageUI(doc=document,onChange=()=>{}) {
   const control = doc.getElementById('language');
   function apply(value) {
     locale = normalizeLocale(value);
-    control.value = locale;
+    control.querySelector('input[value="'+locale+'"]').checked = true;
     doc.documentElement.lang = locale==='zh'?'zh-CN':locale;
     for (const element of doc.querySelectorAll('[data-copy]')) element.textContent = t(element.dataset.copy);
     try { localStorage.setItem(storageKey,locale); } catch {}
     onChange(locale);
   }
-  control.addEventListener('change',() => apply(control.value));
+  control.addEventListener('change',event => apply(event.target.value));
   apply(locale);
   return {apply};
 }

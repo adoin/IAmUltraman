@@ -31,6 +31,8 @@ try {
   await capture('landing-desktop');
   await page.locator('#start-keyboard').click();
   await page.locator('#training-card[data-step="punch"]').waitFor();
+  assert.ok(await page.locator('.combat-controls kbd:visible').count()>0);
+  assert.equal(await page.locator('.motion-icon:visible').count(),0);
   await capture('training-desktop');
   await page.keyboard.press('2');
   await page.getByText('先练当前这一步。').waitFor();
@@ -48,7 +50,7 @@ try {
   await page.keyboard.press('2');
   await page.waitForFunction(()=>document.querySelector('#enemy-hp').value<100);
   await page.locator('#settings-open').click();
-  await page.locator('#language').selectOption('en');
+  await page.locator('#language input[value=en]').check();
   assert.equal(await page.locator('#enemy-name').textContent(),'Cinder Walker');
   const settingsPaused = await state();
   assert.equal(settingsPaused.paused,true);
@@ -253,6 +255,8 @@ try {
     throw new Error('Camera entry failed '+JSON.stringify({state,errors}),{cause:error});
   }
   await motion.waitForFunction(()=>window.motionFrames>=3);
+  assert.equal(await motion.locator('.combat-controls kbd:visible').count(),0);
+  assert.equal(await motion.locator('.combat-controls .motion-icon:visible').count(),11);
   if(artifactDir) await motion.screenshot({path:path.join(artifactDir,'training-motion-mobile.png')});
   const tutorialFrame=await motion.evaluate(()=>{
     Object.assign(window.motionFixture[15],{x:.37,y:.37,z:-.01});
